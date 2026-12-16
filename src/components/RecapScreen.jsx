@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { TEAMS, PAR, SI, SCHEDULE, getTeeTimes } from "../constants/league";
+import { TEAMS, PAR, SI, SCHEDULE, BASE_TEE_TIMES, getTeeTimes } from "../constants/league";
 import { computeTeamTotal, calcLeagueStats, rankStandings, matchKey, slotHcp, slotName, stabPts, hcpStr } from "../lib/leagueLogic";
 import { fmtDate } from "../lib/format";
 
@@ -115,6 +115,8 @@ export default function RecapScreen({ league, saveLeague, isAdmin, schedule = SC
   const nextWeek = week + 1;
   const nextPairs = (schedule[nextWeek]?.pairs || []).filter(Array.isArray);
   const nextTee = getTeeTimes(nextWeek) || [];
+  // Every slot on the sheet, then any make-ups, which have no slot that night.
+  const withMakeups = (tee) => [...BASE_TEE_TIMES, ...tee.filter(t => !BASE_TEE_TIMES.includes(t))];
   const nextName = ROUND[nextWeek] || (nextWeek <= 17 ? `Week ${nextWeek}` : null);
 
   const seedOf = (tid) => (standings.indexOf(tid) + 1) || 0;
@@ -123,7 +125,7 @@ export default function RecapScreen({ league, saveLeague, isAdmin, schedule = SC
   // placed at their assigned time, everything else marked open (mirrors screen).
   const upNextSlots = () => {
     if (!(nextPairs.length && nextName)) return [];
-    const base = getTeeTimes(1) || [];
+    const base = withMakeups(nextTee);
     const teeForPair = nextPairs.map((_, j) => nextTee[j]);
     return base.map(slot => {
       const pi = teeForPair.indexOf(slot);
@@ -370,7 +372,7 @@ export default function RecapScreen({ league, saveLeague, isAdmin, schedule = SC
         <div className="card">
           <div className="sechd"><span>Up Next · {nextName}</span><span>{schedule[nextWeek]?.date ? fmtDate(schedule[nextWeek].date) : ""}</span></div>
           <div className="body">
-            {(getTeeTimes(nextWeek)?.length ? getTeeTimes(1) : []).map((slot, i) => {
+            {(nextTee.length ? withMakeups(nextTee) : []).map((slot, i) => {
               // render all slots; match if a pair is at this time
               const teeForPair = nextPairs.map((_, j) => (getTeeTimes(nextWeek) || [])[j]);
               const pi = teeForPair.indexOf(slot);

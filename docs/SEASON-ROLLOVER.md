@@ -9,6 +9,14 @@ Scope and policy decisions below are settled — don't re-litigate them, build t
 
 ---
 
+> **Update (2026-12-16):** roster, starting handicaps and the schedule can now be
+> edited in the app (More → Manage Players / Build Schedule, admins only). They're
+> saved in `pvgc/league-<year>-setup` and copied over `league_<year>.js` at load by
+> `applySeasonSetup`, so the constants file is only the fallback. This replaces
+> §1.4's script and spreadsheet steps, including the late-tee-time accommodation.
+> Run `carry-season` BEFORE saving a roster in the app: it remaps contacts using the
+> constants file and would misplace anyone moved since.
+
 ## Settled decisions
 
 | Question | Decision |

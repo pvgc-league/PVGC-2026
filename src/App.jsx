@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
-import { LEAGUE_DOC, LEAGUE_DOC_ID, WEEK_SCORES_COL, db, auth } from "./firebase/client";
+import { LEAGUE_DOC, LEAGUE_DOC_ID, SETUP_DOC, WEEK_SCORES_COL, db, auth } from "./firebase/client";
 import {
   DEFAULT_HCP,
+  applySeasonSetup,
   AVAILABLE_SEASONS,
   SEASON_YEAR,
   isDraftSeason,
@@ -67,6 +68,8 @@ import StatsScreen from "./components/StatsScreen";
 import ContactsScreen from "./components/ContactsScreen";
 import ChampionsScreen from "./components/ChampionsScreen";
 import ConfirmedScoresScreen from "./components/ConfirmedScoresScreen";
+import ManagePlayersScreen from "./components/ManagePlayersScreen";
+import BuildScheduleScreen from "./components/BuildScheduleScreen";
 import AuthGate from "./components/AuthGate";
 import {
   getPlayoffSeeds,
@@ -88,6 +91,7 @@ import {
   rankStandings,
 } from "./lib/leagueLogic";
 import { applySnapshotToLeague, applyWeekScoreDoc, removeWeekScoreDoc, normalizeMatch, toSet, isLeagueWriteBlocked } from "./lib/persistence";
+import { buildRosterWrite, encodeWeeks } from "./lib/seasonSetup";
 
 // True if saving `next` would erase real scores a player had in `existing`
 // (a scored player turned into a sub/phantom, or their holes cleared).
@@ -147,15 +151,34 @@ const [seasonYear] = useState(SEASON_YEAR);
   const lastSaveTime = useRef(0);
   const lastMatchSaveTime = useRef(0);
   const [fbStatus, setFbStatus] = useState("connecting");
+  // True once the real league doc is in memory. The setup screens refuse to save
+  // before that: they write contacts whole, and an unloaded client would blank them.
+  const [leagueLoaded, setLeagueLoaded] = useState(false);
+  const [setup, setSetup] = useState(null);             // raw setup doc
+  const [setupVersion, setSetupVersion] = useState(0);  // bumps when TEAMS/SCHEDULE change
+
+  function receiveSetup(raw) {
+    setSetup(raw);
+    const weekBefore = calcCurrentWeek();
+    if (!applySeasonSetup(raw)) return;
+    setSetupVersion(v => v + 1);
+    setLeague(prev => ({ ...prev })); // recompute everything derived from the schedule
+    const weekNow = calcCurrentWeek();
+    if (weekNow !== weekBefore) setWeek(w => (w === weekBefore ? weekNow : w));
+  }
 
   // Initial load: main doc (legacy results) + subcollection (current results)
   const loadFromFirebase = async () => {
     setFbStatus("connecting");
     try {
-      const [snap, scoresSnap] = await Promise.all([
+      const [snap, scoresSnap, setupSnap] = await Promise.all([
         LEAGUE_DOC.get({ source: "server" }),
         WEEK_SCORES_COL.get({ source: "server" }),
+        // Never let this stop scores loading; it only blocks the setup screens.
+        SETUP_DOC.get({ source: "server" }).catch(e => { console.warn("Setup load error:", e); return null; }),
       ]);
+      // Before the league state: it seeds DEFAULT_HCP, which that state builds on.
+      if (setupSnap?.exists) receiveSetup(setupSnap.data());
       setLeague(prev => {
         if (!snap.exists) return prev;
         const p = snap.data();
@@ -169,6 +192,7 @@ const [seasonYear] = useState(SEASON_YEAR);
       });
       if (snap.exists && snap.data().rules) setRules(snap.data().rules);
       if (snap.exists && snap.data().adminPin) setAdminPin(snap.data().adminPin);
+      setLeagueLoaded(!!setupSnap);
       setFbStatus("loaded");
     } catch(err) {
       console.warn("Firebase load error:", err);
@@ -194,6 +218,9 @@ const [seasonYear] = useState(SEASON_YEAR);
         seedOverrides: p.seedOverrides || [],
         budget: p.budget || {},
         dues: p.dues || {},
+        // Keyed by slot, so a phone holding the old map would show (and later
+        // save back) the wrong person's number after a roster move.
+        contacts: p.contacts || prev.contacts || {},
         cancelledWeeks: toSet(p.cancelledWeeks),
         readOnlyWeeks: p.readOnlyWeeks || [],
         banner: p.banner !== undefined ? p.banner : prev.banner,
@@ -208,6 +235,13 @@ const [seasonYear] = useState(SEASON_YEAR);
     }, (err)=>console.warn("Snapshot error:", err));
     return ()=>unsub();
   },[]);
+
+  // Roster and schedule edits reach everyone's open app straight away.
+  useEffect(()=>SETUP_DOC.onSnapshot(
+    // Skip our own unconfirmed writes: if one is refused, nothing should have changed.
+    snap => { if (snap.exists && !snap.metadata.hasPendingWrites) receiveSetup(snap.data()); },
+    err => console.warn("Setup snapshot error:", err)
+  ),[]);
 
   // Subcollection listener — receives live per-match updates from other users
   useEffect(()=>{
@@ -284,6 +318,48 @@ const [seasonYear] = useState(SEASON_YEAR);
       console.warn("Save error:",e);
       setFbStatus("save-error:"+e.code+":"+e.message);
     }
+  }
+
+  // ── Season setup (Manage Players, Build Schedule) ────────────
+  // Both throw on failure so the screen can keep the edits and say so.
+  function assertSetupWritable() {
+    if (!isAdmin) throw new Error("Unlock admin first");
+    if (!leagueLoaded) throw new Error("Still loading. Try again in a moment");
+    if (!assertWritable("change the setup")) throw new Error(`Season ${seasonYear} is archived`);
+  }
+  const setupStamp = () => ({ updatedAt: new Date().toISOString(), updatedBy: auth.currentUser?.email || "unknown" });
+
+  async function saveRoster(draft, addEmails = []) {
+    assertSetupWritable();
+    // Read fresh: members edit their own contact details from other phones.
+    const fresh = (await LEAGUE_DOC.get({ source: "server" })).data() || {};
+    const { teams, contacts, dues, handicaps } = buildRosterWrite(draft, fresh);
+    const patch = { contacts, dues, handicaps };
+    // An empty list means sign-in is open to all. Adding one address would turn it
+    // into a list of one and lock the league out, so leave an empty list alone.
+    const allowed = fresh.allowedEmails || [];
+    if (allowed.length && addEmails.length) {
+      const have = new Set(allowed.map(e => e.toLowerCase()));
+      patch.allowedEmails = [...allowed, ...addEmails.filter(e => !have.has(e.toLowerCase()))];
+    }
+    const stamped = { teams, ...setupStamp() };
+    const batch = db.batch();
+    // mergeFields replaces these fields whole. Plain merge would keep the old
+    // slots' contacts alongside the new ones.
+    batch.set(SETUP_DOC, stamped, { mergeFields: Object.keys(stamped) });
+    batch.set(LEAGUE_DOC, patch, { mergeFields: Object.keys(patch) });
+    lastSaveTime.current = Date.now();
+    await batch.commit();
+    receiveSetup({ ...(setup || {}), ...stamped });
+    setLeague(prev => ({ ...prev, ...patch }));
+  }
+
+  async function saveSchedule({ weeks, rules, start, skip }) {
+    assertSetupWritable();
+    await SETUP_DOC.get({ source: "server" }); // offline, a write would hang; this fails fast
+    const stamped = { schedule: { weeks: encodeWeeks(weeks), rules, start, skip }, ...setupStamp() };
+    await SETUP_DOC.set(stamped, { mergeFields: Object.keys(stamped) });
+    receiveSetup({ ...(setup || {}), ...stamped });
   }
 
   async function saveMatchDoc(toSave, week, tlow, thigh){
@@ -660,7 +736,7 @@ const [seasonYear] = useState(SEASON_YEAR);
       setHole(0);
       prevWeekTeam.current = {week:selWeek, team:selTeam};
     }
-  },[selWeek,selTeam,league.results]);
+  },[selWeek,selTeam,league.results,setupVersion]);
 
   const selDynPairs = selWeek===PLAYOFF_START_WEEK ? knockdownPairs
                     : selWeek===PLAYOFF_START_WEEK+1 ? qfPairs
@@ -791,8 +867,8 @@ const [seasonYear] = useState(SEASON_YEAR);
 
   const TABS=["schedule","live","scoring","entry","standings","weekly","poty","hcp","playoffs","players","rules","admin"];
   const PRIMARY_TABS=["schedule","live","scoring","standings","players","poty","hcp","rules","contacts","weekly"].concat(league.recapEnabled?["recap"]:[]);
-  const MORE_TABS=["entry","playoffs","champions","stats","admin","verify","howto"].filter(t => t !== "verify" || isAdmin);
-  const TAB_LABEL={schedule:"Schedule",live:"Live",scoring:"Scoring",entry:"Entry",standings:"Standings",weekly:"Weekly",poty:"POTY",hcp:"HCP",playoffs:"Playoffs",players:"Players",contacts:"Subs",stats:"Stats",rules:"Rules",admin:"Admin",verify:"Verify",howto:"How To",recap:"Recap",champions:"Champions"};
+  const MORE_TABS=["entry","playoffs","champions","stats","admin","roster","builder","verify","howto"].filter(t => !["verify","roster","builder"].includes(t) || isAdmin);
+  const TAB_LABEL={schedule:"Schedule",live:"Live",scoring:"Scoring",entry:"Entry",standings:"Standings",weekly:"Weekly",poty:"POTY",hcp:"HCP",playoffs:"Playoffs",players:"Players",contacts:"Subs",stats:"Stats",rules:"Rules",admin:"Admin",roster:"Manage Players",builder:"Build Schedule",verify:"Verify",howto:"How To",recap:"Recap",champions:"Champions"};
   const inMore = MORE_TABS.includes(screen);
 
   // Current match doc (for confirm/lock)
@@ -892,6 +968,31 @@ const [seasonYear] = useState(SEASON_YEAR);
       </div>
       )}
 
+      {screen==="roster"&&isAdmin&&(
+        <ManagePlayersScreen
+          setupVersion={setupVersion}
+          league={league}
+          ready={leagueLoaded}
+          saveRoster={saveRoster}
+          changeSeason={changeSeason}
+        />
+      )}
+
+      {screen==="builder"&&isAdmin&&(
+        <BuildScheduleScreen
+          league={league}
+          setup={setup}
+          setupVersion={setupVersion}
+          ready={leagueLoaded}
+          saveSchedule={saveSchedule}
+          changeSeason={changeSeason}
+          openSchedule={()=>setScreen("schedule")}
+        />
+      )}
+
+      {/* Remounted when the roster or schedule changes: these screens memoize
+          values read from TEAMS and SCHEDULE. */}
+      <React.Fragment key={setupVersion}>
       {screen==="schedule"&&(
         <ScheduleScreen
           league={league}
@@ -1108,6 +1209,7 @@ const [seasonYear] = useState(SEASON_YEAR);
           }}
         />
       )}
+      </React.Fragment>
     </div>
   );
 }

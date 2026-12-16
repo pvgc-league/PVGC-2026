@@ -7,7 +7,7 @@ const AMBER = "#e6a817";
 
 // Derive list of regular season weeks from schedule, including the
 // Week 18 Knockdown round (which also awards stableford points)
-const REGULAR_WEEKS = SCHEDULE_RAW
+const regularWeeks = () => SCHEDULE_RAW
   .filter(([w]) => w <= 18)
   .map(([w, date]) => ({ week: w, date }));
 
@@ -43,6 +43,7 @@ export default function WeeklyScreen({ weeklyTeamPts, results, cancelledWeeks, s
   const pts = weeklyTeamPts || {};
 
   // Default to most recent week that has data
+  const REGULAR_WEEKS = regularWeeks();
   const playedWeeks = REGULAR_WEEKS.filter(({ week }) =>
     Object.values(pts).some(t => t[week] !== undefined) || cancelledWeeks?.has(week)
   );

@@ -1,5 +1,7 @@
 import * as L2026 from "./league_2026";
 import * as L2027 from "./league_2027";
+import { readSetup } from "../lib/seasonSetup";
+import { pairKey } from "../lib/scheduleBuilder";
 
 const STORAGE_KEY = "pvgc_season_year";
 
@@ -70,7 +72,6 @@ const {
   SCHEDULE_RAW,
   BASE_TEE_TIMES,
   TEE_TIME_OVERRIDES,
-  getTeeTimes,
   buildSchedule,
   SCHEDULE,
   DEFAULT_HCP,
@@ -81,6 +82,71 @@ const {
   NEW_MEMBER_HCP_PCT,
   PLAYOFF_START_WEEK,
 } = ACTIVE;
+
+// ── Season setup from Firestore ────────────────────────────────
+// The roster and schedule can be edited in the app (Manage Players, Build
+// Schedule). Saved values are copied INTO the constants above, in place, so the
+// ~25 files importing TEAMS and SCHEDULE need no changes. App re-renders after
+// each apply. Nothing may copy these into a module-level const of its own.
+const SETUP_CACHE_KEY = `pvgc_setup_${SEASON_YEAR}`;
+const MAKEUPS = {}; // week -> ["3-11"] matches to be played another day
+let appliedSetup = "";
+
+// Make-ups have no tee time that night. Labels are unique within a week because
+// the starter sheet looks matches up by time.
+function getTeeTimes(week) {
+  const base = ACTIVE.getTeeTimes(week);
+  const makeup = MAKEUPS[week];
+  if (!makeup?.length) return base;
+  let n = 0;
+  return base.map((t, i) => {
+    const p = SCHEDULE[week]?.pairs[i];
+    return p && makeup.includes(pairKey(p[0], p[1])) ? (++n === 1 ? "Make-up" : `Make-up ${n}`) : t;
+  });
+}
+
+// Returns true when something actually changed.
+function applySeasonSetup(raw) {
+  const { teams, schedule } = readSetup(raw);
+  if (!teams && !schedule) return false;
+  const sig = JSON.stringify({ teams, weeks: schedule?.weeks });
+  if (sig === appliedSetup) return false;
+  appliedSetup = sig;
+
+  if (teams) {
+    for (const k of Object.keys(NEW_MEMBERS)) delete NEW_MEMBERS[k];
+    ALL_PLAYERS.length = 0;
+    for (const tid of Object.keys(TEAMS).map(Number)) {
+      const t = teams[tid];
+      TEAMS[tid] = { name: t.name, p1: t.players[0].name, p2: t.players[1].name };
+      DEFAULT_HCP[tid] = t.players.map((p) => p.hcp);
+      t.players.forEach((p, pi) => {
+        ALL_PLAYERS.push({ tid, pi, name: p.name, team: t.name });
+        if (p.isNew) NEW_MEMBERS[`${tid}-${pi}`] = true;
+      });
+    }
+  }
+  if (schedule) {
+    SCHEDULE_RAW.length = 0;
+    for (const w of schedule.weeks) {
+      SCHEDULE_RAW.push([w.week, w.date, ...w.pairs]);
+      MAKEUPS[w.week] = w.makeup;
+    }
+    Object.assign(SCHEDULE, buildSchedule());
+  }
+  if (typeof window !== "undefined") {
+    try { window.localStorage.setItem(SETUP_CACHE_KEY, JSON.stringify(raw)); } catch { /* only a head start */ }
+  }
+  return true;
+}
+
+// Start from the last setup this device saw, so the app never flashes the old
+// roster while Firestore loads.
+if (typeof window !== "undefined") {
+  try {
+    applySeasonSetup(JSON.parse(window.localStorage.getItem(SETUP_CACHE_KEY) || "null"));
+  } catch { /* unreadable cache: Firestore will supply it */ }
+}
 
 function setSeasonYear(year) {
   const y = parseInt(year, 10);
@@ -103,6 +169,7 @@ export {
   BASE_TEE_TIMES,
   TEE_TIME_OVERRIDES,
   getTeeTimes,
+  applySeasonSetup,
   buildSchedule,
   SCHEDULE,
   DEFAULT_HCP,

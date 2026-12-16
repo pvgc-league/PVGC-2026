@@ -22,6 +22,8 @@ const auth = firebase.auth();
 
 const LEAGUE_DOC_ID = `league-${SEASON_YEAR}`;
 const LEAGUE_DOC = db.collection("pvgc").doc(LEAGUE_DOC_ID);
+// Roster and schedule edited in the app. See lib/seasonSetup.js.
+const SETUP_DOC = db.collection("pvgc").doc(`${LEAGUE_DOC_ID}-setup`);
 const WEEK_SCORES_COL = LEAGUE_DOC.collection("weekScores");
 
-export { firebase, db, auth, LEAGUE_DOC, LEAGUE_DOC_ID, WEEK_SCORES_COL };
+export { firebase, db, auth, LEAGUE_DOC, LEAGUE_DOC_ID, SETUP_DOC, WEEK_SCORES_COL };

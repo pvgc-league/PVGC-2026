@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { SCHEDULE_RAW, TEAMS, getTeeTimes, SEASON_YEAR, PAR, SI } from "../constants/league";
+import { SCHEDULE_RAW, BASE_TEE_TIMES, TEAMS, getTeeTimes, SEASON_YEAR, PAR, SI } from "../constants/league";
 import * as L2026 from "../constants/league_2026";
 import { G, GO, M, CREAM, GOLD, CARD, FB, FD, R } from "../constants/theme";
 import { fmtDate } from "../lib/format";
@@ -51,6 +51,8 @@ function AccordionSection({ id, open, onToggle, title, icon, badge, hint, danger
 // Add future year modules here as they become available
 const PRINT_SCHEDULES = {
   2026: { scheduleRaw: L2026.SCHEDULE_RAW, getTeeTimes: L2026.getTeeTimes, teams: L2026.TEAMS },
+  // Whatever season is open, including roster and schedule edits made in the app.
+  [SEASON_YEAR]: { scheduleRaw: SCHEDULE_RAW, getTeeTimes, teams: TEAMS },
 };
 
 function printStarterSheet(week, pairs, teeTimes, schedRaw, teams, allSlots, roundLabel) {
@@ -1072,7 +1074,7 @@ export default function AdminScreen({ league, knockdownPairs, qfPairs, sfPairs, 
             </select>
           </div>
           <button
-            onClick={() => printStarterSheet(selWeek, pairs, activeSched.getTeeTimes(selWeek), schedRaw, schedTeams, activeSched.getTeeTimes(1), REPLAY_WEEK_LABEL[selWeek])}
+            onClick={() => printStarterSheet(selWeek, pairs, activeSched.getTeeTimes(selWeek), schedRaw, schedTeams, BASE_TEE_TIMES, REPLAY_WEEK_LABEL[selWeek])}
             disabled={pairs.length === 0}
             style={{
               padding: "8px 18px", borderRadius: "8px", cursor: pairs.length ? "pointer" : "not-allowed",
