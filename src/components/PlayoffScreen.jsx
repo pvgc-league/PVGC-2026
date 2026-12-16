@@ -1,5 +1,5 @@
 import React from "react";
-import { TEAMS, SCHEDULE } from "../constants/league";
+import { TEAMS, SCHEDULE, SEASON_YEAR } from "../constants/league";
 import { matchKey, computeTeamTotal, getPlayoffWinner } from "../lib/leagueLogic";
 import { G, GO, R, M, CREAM, GOLD, CARD, CARD2, FB, FD } from "../constants/theme";
 import { fmtDate } from "../lib/format";
@@ -196,7 +196,7 @@ export default function PlayoffScreen({ league, playoffSeeds, qfSeeds, knockdown
           <div style={{ fontSize: "32px" }}>🏆</div>
           <div>
             <div style={{ fontSize: "11px", color: GOLD, letterSpacing: "0.1em", textTransform: "uppercase", marginBottom: "2px" }}>
-              2026 PVGC Champion
+              {SEASON_YEAR} PVGC Champion
             </div>
             <div style={{ fontFamily: FD, fontSize: "24px", color: CREAM, fontWeight: 700 }}>
               {TEAMS[champion]?.name}

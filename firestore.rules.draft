@@ -1,0 +1,58 @@
+// DRAFT, NOT DEPLOYED. `firebase deploy` uses firestore.rules, not this file.
+//
+// Replaces the "PVGC league" block in firestore.rules. Today any verified email can
+// read and change league data; this limits it to the league's own sign-in list, and
+// admin-only settings to the admin list.
+//
+// Before using it:
+//   1. In Admin, check that Member Access and Admin Access are both filled in for
+//      2026 AND 2027. An empty member list here means nobody but admins gets in
+//      (in the app it means everyone does). An empty admin list means no admins.
+//   2. Publish the app version that has Manage Players first. Older versions rewrite
+//      every setting on each save, which these rules refuse for members.
+//   3. Test with the emulator:  firebase emulators:start --only firestore
+//   4. Ship with firestore.rules' Pocono section unchanged and its organizer email
+//      filled in. Deploying replaces the rules for both apps at once.
+
+    // League settings live in pvgc/league-<year>; its roster and schedule are in
+    // pvgc/league-<year>-setup, which follows the same lists.
+    function leaguePath(docId) {
+      return /databases/$(database)/documents/pvgc/$(docId.replace('-setup$', ''));
+    }
+    function inList(docId, field) {
+      return realUser()
+        && exists(leaguePath(docId))
+        && request.auth.token.email.lower() in get(leaguePath(docId)).data.get(field, []);
+    }
+    function leagueAdmin(docId)  { return inList(docId, 'adminEmails'); }
+    function leagueMember(docId) { return inList(docId, 'allowedEmails') || leagueAdmin(docId); }
+
+    function adminOnlyFields() {
+      return ['adminEmails', 'allowedEmails', 'adminPin', 'locked', 'handicaps',
+              'hcpOverrides', 'seedOverrides', 'banner', 'recapEnabled'];
+    }
+
+    match /pvgc/{docId} {
+      allow read: if leagueMember(docId);
+      // A new season's doc (npm run carry-season) must name its creator as an admin.
+      allow create: if leagueAdmin(docId)
+        || (realUser() && docId.matches('league-[0-9]{4}')
+            && request.auth.token.email.lower() in request.resource.data.get('adminEmails', []));
+      allow update: if leagueAdmin(docId)
+        || (leagueMember(docId) && docId.matches('league-[0-9]{4}')
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(adminOnlyFields()));
+      allow delete: if false;
+
+      match /weekScores/{scoreId} {
+        allow read, create, update: if leagueMember(docId);
+        allow delete: if leagueAdmin(docId);
+      }
+      // Any member's phone can make an automatic backup and prune old ones.
+      match /snapshots/{snapId} {
+        allow read, write: if leagueMember(docId);
+      }
+      match /confirmedScores/{recId} {
+        allow read, create: if leagueMember(docId);
+        allow update, delete: if false;
+      }
+    }

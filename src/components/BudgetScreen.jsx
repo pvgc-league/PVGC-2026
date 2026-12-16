@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { TEAMS } from "../constants/league";
+import { TEAMS, SEASON_YEAR } from "../constants/league";
 import { weeklyHighScorers } from "../lib/leagueLogic";
 import { G, GO, R, M, CREAM, GOLD, CARD2, FB, FD } from "../constants/theme";
 
@@ -107,7 +107,7 @@ export default function BudgetScreen({ league, saveLeague, teamStandings, potyLi
     <div style={{ maxWidth: embedded ? "100%" : "820px", margin: "0 auto", padding: embedded ? "2px 0" : "22px 14px 40px" }}>
       {!embedded && <>
         <div style={{ fontFamily: FD, fontSize: "32px", fontWeight: 600, color: CREAM, letterSpacing: "0.01em" }}>Winnings &amp; Budget</div>
-        <div style={{ fontSize: "13px", color: M, marginBottom: "18px" }}>2026 season pot, payouts & dues · winners auto-fill from the scores</div>
+        <div style={{ fontSize: "13px", color: M, marginBottom: "18px" }}>{SEASON_YEAR} season pot, payouts & dues · winners auto-fill from the scores</div>
       </>}
 
       {/* ── Hero: the pot ─────────────────────────────────────────── */}

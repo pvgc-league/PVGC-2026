@@ -1,4 +1,4 @@
-import { TEAMS, ALL_PLAYERS, SCHEDULE, PAR, SI } from "../constants/league";
+import { TEAMS, ALL_PLAYERS, SCHEDULE, PAR, SI, SEASON_YEAR } from "../constants/league";
 import { stabPts, hcpStr, getEffectiveHcp } from "./leagueLogic";
 
 function downloadCSV(filename, rows) {
@@ -39,7 +39,7 @@ export function exportStandings(teamStandings) {
       t.stab ?? 0,
     ]);
   });
-  downloadCSV("pvgc-2026-standings.csv", rows);
+  downloadCSV(`pvgc-${SEASON_YEAR}-standings.csv`, rows);
 }
 
 // ── Handicaps CSV ────────────────────────────────────────────────
@@ -68,7 +68,7 @@ export function exportHandicaps(league) {
     }
     rows.push([TEAMS[tid]?.name || `Team ${tid}`, name, startHcp, currentHcp, rounds]);
   });
-  downloadCSV("pvgc-2026-handicaps.csv", rows);
+  downloadCSV(`pvgc-${SEASON_YEAR}-handicaps.csv`, rows);
 }
 
 // ── Scores CSV ───────────────────────────────────────────────────
@@ -135,5 +135,5 @@ export function exportScores(league) {
     }
   }
 
-  downloadCSV("pvgc-2026-scores.csv", rows);
+  downloadCSV(`pvgc-${SEASON_YEAR}-scores.csv`, rows);
 }

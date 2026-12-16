@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { LEAGUE_DOC, LEAGUE_DOC_ID, SETUP_DOC, WEEK_SCORES_COL, db, auth } from "./firebase/client";
 import {
+  ALL_PLAYERS,
   DEFAULT_HCP,
   applySeasonSetup,
   AVAILABLE_SEASONS,
@@ -90,7 +91,8 @@ import {
   isMatchComplete,
   rankStandings,
 } from "./lib/leagueLogic";
-import { applySnapshotToLeague, applyWeekScoreDoc, removeWeekScoreDoc, normalizeMatch, toSet, isLeagueWriteBlocked } from "./lib/persistence";
+import { applySnapshotToLeague, applyWeekScoreDoc, removeWeekScoreDoc, normalizeMatch, toSet, isLeagueWriteBlocked, changedLeagueFields, restorePayload } from "./lib/persistence";
+import { mergeMatch, same } from "./lib/matchMerge";
 import { buildRosterWrite, encodeWeeks } from "./lib/seasonSetup";
 
 // True if saving `next` would erase real scores a player had in `existing`
@@ -118,7 +120,9 @@ function App() {
   const [selWeek, setWeek]    = useState(calcCurrentWeek);
   const [selTeam, setTeam]    = useState(1);
   const [match,   setMatch]   = useState(initMatch());
-  const matchDirty = useRef(false);
+  const matchDirty = useRef(false); // unsaved edits on screen
+  const matchBase = useRef(null);   // the match as last synced, before those edits
+  const matchEdits = useRef(0);     // counts edits, to spot typing during a save
   const [hole,    setHole]    = useState(0);
   const [potyTab, setPotyTab] = useState("season");
   const playoffSeeds = React.useMemo(()=>getPlayoffSeeds(league.results,league.handicaps,league.cancelledWeeks,league.loHiOverrides,league.seedOverrides),[league]);
@@ -148,8 +152,12 @@ const [seasonYear] = useState(SEASON_YEAR);
   }
 
   // ── Firebase sync ────────────────────────────────────────────
-  const lastSaveTime = useRef(0);
-  const lastMatchSaveTime = useRef(0);
+  // Listeners stand down only while a snapshot is being restored. They used to skip
+  // everything for 8s after any save, but Firestore delivers each change once, so
+  // other groups' scores in that window were lost until a reload. Our own writes
+  // come back through the listeners already applied, so there's nothing to skip.
+  const restoring = useRef(false);
+  const leagueReady = useRef(false);
   const [fbStatus, setFbStatus] = useState("connecting");
   // True once the real league doc is in memory. The setup screens refuse to save
   // before that: they write contacts whole, and an unloaded client would blank them.
@@ -192,6 +200,7 @@ const [seasonYear] = useState(SEASON_YEAR);
       });
       if (snap.exists && snap.data().rules) setRules(snap.data().rules);
       if (snap.exists && snap.data().adminPin) setAdminPin(snap.data().adminPin);
+      leagueReady.current = true;
       setLeagueLoaded(!!setupSnap);
       setFbStatus("loaded");
     } catch(err) {
@@ -206,8 +215,7 @@ const [seasonYear] = useState(SEASON_YEAR);
     loadFromFirebase();
     // Main doc listener — only updates non-results fields
     const unsub = LEAGUE_DOC.onSnapshot((snap)=>{
-      const msSinceSave = Date.now() - lastSaveTime.current;
-      if(msSinceSave < 8000) return;
+      if(restoring.current) return;
       if(!snap.exists){ setFbStatus("loaded"); return; }
       const p = snap.data();
       setLeague(prev => ({
@@ -221,6 +229,8 @@ const [seasonYear] = useState(SEASON_YEAR);
         // Keyed by slot, so a phone holding the old map would show (and later
         // save back) the wrong person's number after a roster move.
         contacts: p.contacts || prev.contacts || {},
+        subs: p.subs || prev.subs || [],
+        allowedEmails: p.allowedEmails || prev.allowedEmails || [],
         cancelledWeeks: toSet(p.cancelledWeeks),
         readOnlyWeeks: p.readOnlyWeeks || [],
         banner: p.banner !== undefined ? p.banner : prev.banner,
@@ -246,8 +256,7 @@ const [seasonYear] = useState(SEASON_YEAR);
   // Subcollection listener — receives live per-match updates from other users
   useEffect(()=>{
     const unsub = WEEK_SCORES_COL.onSnapshot(snap => {
-      const msSinceSave = Date.now() - lastMatchSaveTime.current;
-      if(msSinceSave < 8000) return;
+      if(restoring.current) return;
       snap.docChanges().forEach(change => {
         if(change.type === "removed"){
           const [weekStr, ...rest] = change.doc.id.split("_");
@@ -280,39 +289,18 @@ const [seasonYear] = useState(SEASON_YEAR);
       console.warn("[season locked] blocked: saveLeague");
       return;
     }
-    setLeague(next);
-    lastSaveTime.current = Date.now();
+    // Until the league has loaded, `next` is built on blanks.
+    if (!leagueReady.current) {
+      setFbStatus("save-error:not-loaded:Still loading the league. Reload and try again");
+      return;
+    }
+    // Apply just the edited fields, so scores arriving meanwhile aren't rolled back.
+    const edited = Object.fromEntries(Object.entries(next).filter(([k, v]) => v !== league[k]));
+    setLeague(prev => ({ ...prev, ...edited }));
+    const payload = changedLeagueFields(league, next);
+    if (!Object.keys(payload).length) return;
     try{
-      const payload = {
-        handicaps: next.handicaps,
-        hcpOverrides: next.hcpOverrides||{},
-        loHiOverrides: next.loHiOverrides||{},
-        seedOverrides: next.seedOverrides||[],
-        budget: next.budget||{},
-        dues: next.dues||{},
-        cancelledWeeks: [...(next.cancelledWeeks || [])],
-        readOnlyWeeks: next.readOnlyWeeks || [],
-        contacts: next.contacts || {},
-        subs: next.subs || [],
-        allowedEmails: next.allowedEmails || [],
-        adminEmails: next.adminEmails || [],
-        banner: next.banner || {},
-        recaps: next.recaps || {},
-        recapEnabled: !!next.recapEnabled,
-        locked: !!next.locked,
-      };
-      // This is a whole-object write, so an empty collection here would overwrite
-      // whatever is already stored. For the fields that describe the club rather
-      // than the season, empty nearly always means "this client never loaded it"
-      // — not "the user cleared it". Writing those empties once flattened the
-      // carried 2027 config: contacts, subs, allowedEmails, adminEmails and budget
-      // all went to zero, and access control with them. Omit them instead, so
-      // merge leaves the stored value alone.
-      const isEmpty = (v) => !v || (Array.isArray(v) ? v.length === 0 : Object.keys(v).length === 0);
-      for (const k of ["contacts", "subs", "allowedEmails", "adminEmails", "budget"]) {
-        if (isEmpty(payload[k])) delete payload[k];
-      }
-      await LEAGUE_DOC.set(payload, {merge:true});
+      await LEAGUE_DOC.set(payload, { mergeFields: Object.keys(payload) });
       setFbStatus("loaded");
     }catch(e){
       console.warn("Save error:",e);
@@ -348,7 +336,6 @@ const [seasonYear] = useState(SEASON_YEAR);
     // slots' contacts alongside the new ones.
     batch.set(SETUP_DOC, stamped, { mergeFields: Object.keys(stamped) });
     batch.set(LEAGUE_DOC, patch, { mergeFields: Object.keys(patch) });
-    lastSaveTime.current = Date.now();
     await batch.commit();
     receiveSetup({ ...(setup || {}), ...stamped });
     setLeague(prev => ({ ...prev, ...patch }));
@@ -363,7 +350,7 @@ const [seasonYear] = useState(SEASON_YEAR);
   }
 
   async function saveMatchDoc(toSave, week, tlow, thigh){
-    if (!assertWritable("save scores")) return;
+    if (!assertWritable("save scores")) return false;
     const key = matchKey(week, tlow, thigh);
     const docId = `${week}_${key}`;
     // Safety net: back up before an edit that would erase a player's scores
@@ -371,7 +358,6 @@ const [seasonYear] = useState(SEASON_YEAR);
     if (editLosesScores(league.results[week]?.[key], toSave)) {
       await createSnapshot(`Auto-backup — before edit, Week ${week}`, true);
     }
-    lastMatchSaveTime.current = Date.now();
     // Firestore doesn't support nested arrays — flatten [[p0],[p1]] → {p0:[],p1:[]}
     const flatScores = (arr) => Array.isArray(arr) ? { p0: arr[0]||[], p1: arr[1]||[] } : arr;
     try{
@@ -384,16 +370,11 @@ const [seasonYear] = useState(SEASON_YEAR);
         updatedAt: new Date().toLocaleTimeString("en-US",{hour:"2-digit",minute:"2-digit"}),
         ...(userName ? {updatedBy: userName} : {}),
       }, {merge:true});
-      setLeague(prev => ({
-        ...prev,
-        results: {
-          ...prev.results,
-          [week]: { ...(prev.results[week]||{}), [key]: normalizeMatch(toSave) },
-        },
-      }));
+      return true; // the weekScores listener has already put it in league.results
     }catch(e){
       console.warn("saveMatchDoc error:",e);
       setFbStatus("save-error:"+e.code+":"+e.message);
+      return false;
     }
   }
 
@@ -493,11 +474,13 @@ const [seasonYear] = useState(SEASON_YEAR);
   // Permanent, immutable record written when each team confirms their match.
   const CONFIRMED_COL = LEAGUE_DOC.collection("confirmedScores");
 
+  const rosterNames = () => ALL_PLAYERS.map(p => p.name);
+
   async function createSnapshot(label, auto = false) {
     const id = new Date().toISOString().replace(/[:.]/g, "-") + (auto ? "-" + Math.random().toString(36).slice(2, 6) : "");
     const weeksCovered = Object.keys(league.results || {}).filter(w => Object.keys(league.results[w] || {}).length > 0).length;
     // Convert Set → Array so JSON.stringify preserves it
-    const serializable = { ...league, cancelledWeeks: [...(league.cancelledWeeks || [])] };
+    const serializable = { ...league, cancelledWeeks: [...(league.cancelledWeeks || [])], _roster: rosterNames() };
     const data = JSON.stringify(serializable);
     const createdAt = new Date().toLocaleString("en-US");
     // Firestore hard-caps documents at 1 MiB; warn well before we'd hit it.
@@ -543,6 +526,11 @@ const [seasonYear] = useState(SEASON_YEAR);
 
   async function listSnapshots() {
     try {
+      // From the index: an unordered limit() returns the OLDEST, so once there were
+      // more than 20 the recent backups never showed up here.
+      const idx = (await SNAPSHOTS_COL.doc("_index").get()).data() || {};
+      const recent = Object.keys(idx).sort((a, b) => b.localeCompare(a)).slice(0, 10);
+      if (recent.length) return recent.map(id => ({ id, ...idx[id] }));
       const snap = await SNAPSHOTS_COL.limit(20).get();
       return snap.docs
         .filter(d => d.id !== "_index")
@@ -561,28 +549,16 @@ const [seasonYear] = useState(SEASON_YEAR);
       const doc = await SNAPSHOTS_COL.doc(id).get();
       if (!doc.exists) return false;
       const restored = JSON.parse(doc.data().data);
+      // So a restore can itself be undone.
+      if (!await createSnapshot("Auto-backup — before restoring a snapshot", true)) return false;
 
-      // Suppress both live listeners for 30s so deletes/writes don't corrupt state
-      const suppressUntil = Date.now() + 30000;
-      lastSaveTime.current = suppressUntil;
-      lastMatchSaveTime.current = suppressUntil;
-
-      const { results, ...mainFields } = restored;
+      restoring.current = true;
       const flatScores = (arr) => Array.isArray(arr) ? { p0: arr[0]||[], p1: arr[1]||[] } : arr;
-
-      // Delete existing weekScores
-      const existing = await WEEK_SCORES_COL.get();
-      if (existing.docs.length > 0) {
-        const batch = db.batch();
-        existing.docs.forEach(d => batch.delete(d.ref));
-        await batch.commit();
-      }
-
-      // Write snapshot weekScores back
-      for (const [week, matches] of Object.entries(results || {})) {
+      const keep = new Map();
+      for (const [week, matches] of Object.entries(restored.results || {})) {
         for (const [mk, rec] of Object.entries(matches || {})) {
           if (!rec) continue;
-          await WEEK_SCORES_COL.doc(`${week}_${mk}`).set({
+          keep.set(`${week}_${mk}`, {
             ...rec,
             t1scores: flatScores(rec.t1scores),
             t2scores: flatScores(rec.t2scores),
@@ -592,20 +568,23 @@ const [seasonYear] = useState(SEASON_YEAR);
         }
       }
 
-      // Write main doc — convert cancelledWeeks to array safely (JSON.stringify turns Sets to {})
-      await LEAGUE_DOC.set({
-        ...mainFields,
-        cancelledWeeks: [...toSet(mainFields.cancelledWeeks)],
-        results: {},
-      }, { merge: false });
+      // One batch, so it all lands or none of it does. Losing signal halfway used to
+      // leave the season's scores deleted and only partly put back.
+      const batch = db.batch();
+      const existing = await WEEK_SCORES_COL.get({ source: "server" });
+      existing.docs.forEach(d => { if (!keep.has(d.id)) batch.delete(WEEK_SCORES_COL.doc(d.id)); });
+      keep.forEach((rec, docId) => batch.set(WEEK_SCORES_COL.doc(docId), rec));
+      const payload = restorePayload(restored, rosterNames());
+      batch.set(LEAGUE_DOC, payload, { mergeFields: Object.keys(payload) });
+      await batch.commit();
 
       // All writes done — reload the page for a clean state
       window.location.reload();
       return true;
     } catch(e) {
       console.warn("restoreSnapshot error:", e);
-      lastSaveTime.current = 0;
-      lastMatchSaveTime.current = 0;
+      restoring.current = false;
+      loadFromFirebase(); // catch up on anything skipped
       return false;
     }
   }
@@ -638,7 +617,13 @@ const [seasonYear] = useState(SEASON_YEAR);
 
   async function confirmMatch(week, mk, tid){
     if (!assertWritable("confirm a match")) return;
-    const existing = league.results[week]?.[mk] || {};
+    // Confirm what's on screen, not the copy from before the last few taps.
+    let existing = league.results[week]?.[mk] || {};
+    if (matchDirty.current && mk === currentMk) {
+      const saved = await saveMatch(match);
+      if (!saved) return; // the error is already showing
+      existing = { ...existing, ...saved };
+    }
     const confirmations = {
       ...(existing.confirmations || {}),
       [tid]: {
@@ -650,7 +635,6 @@ const [seasonYear] = useState(SEASON_YEAR);
     const tlow = parseInt(parts[1]), thigh = parseInt(parts[2]);
     const bothConfirmed = !!(confirmations[tlow] && confirmations[thigh]);
     const docId = `${week}_${mk}`;
-    lastMatchSaveTime.current = Date.now();
     const flatScores = (arr) => Array.isArray(arr) ? { p0: arr[0]||[], p1: arr[1]||[] } : arr;
     try {
       await WEEK_SCORES_COL.doc(docId).set(
@@ -690,7 +674,6 @@ const [seasonYear] = useState(SEASON_YEAR);
   async function unlockMatch(week, mk){
     if (!assertWritable("unlock a match")) return;
     const docId = `${week}_${mk}`;
-    lastMatchSaveTime.current = Date.now();
     try {
       await WEEK_SCORES_COL.doc(docId).set({ locked: false, confirmations: {} }, { merge: true });
       const existing = league.results[week]?.[mk] || {};
@@ -710,7 +693,7 @@ const [seasonYear] = useState(SEASON_YEAR);
   }
 
   // Reload match when week/team/league changes
-  const prevWeekTeam = useRef({week:null,team:null});
+  const prevWeekTeam = useRef({week:null,team:null,opp:null});
   useEffect(()=>{
     const selDynPairs = selWeek===PLAYOFF_START_WEEK ? knockdownPairs
                     : selWeek===PLAYOFF_START_WEEK+1 ? qfPairs
@@ -718,24 +701,30 @@ const [seasonYear] = useState(SEASON_YEAR);
                     : selWeek===PLAYOFF_START_WEEK+3 ? (finalPairs?[finalPairs.championship,finalPairs.thirdPlace]:null)
                     : null;
     const opp=getOpponent(selTeam,selWeek,selDynPairs);
-    if(!opp){setMatch(initMatch());return;}
+    const prev = prevWeekTeam.current;
+    const switched = prev.week !== selWeek || prev.team !== selTeam || prev.opp !== opp;
+    if (switched) {
+      // Moving on inside the 5s autosave delay must not drop the last few scores.
+      if (matchDirty.current && prev.opp && matchHasScores(match)) saveMatch(match, prev.week, prev.team, prev.opp);
+      matchDirty.current = false;
+      prevWeekTeam.current = {week:selWeek, team:selTeam, opp};
+      if (prev.week !== selWeek || prev.team !== selTeam) setHole(0);
+    }
     const [tlow,thigh]=selTeam<opp?[selTeam,opp]:[opp,selTeam];
-    const saved=league.results[selWeek]?.[matchKey(selWeek,tlow,thigh)];
-    if(!saved){setMatch(initMatch());return;}
-    const display = selTeam===tlow ? {...initMatch(),...saved} : {
+    const saved=opp ? league.results[selWeek]?.[matchKey(selWeek,tlow,thigh)] : null;
+    const display = !saved ? initMatch() : selTeam===tlow ? {...initMatch(),...saved} : {
       ...initMatch(),...saved,
       t1scores: saved.t2scores || initMatch().t1scores,
       t1types:  saved.t2types  || ["normal","normal"],
       t2scores: saved.t1scores || initMatch().t2scores,
       t2types:  saved.t1types  || ["normal","normal"],
     };
-    setMatch(display);
-    matchDirty.current = false;
-    const prev = prevWeekTeam.current;
-    if(prev.week !== selWeek || prev.team !== selTeam){
-      setHole(0);
-      prevWeekTeam.current = {week:selWeek, team:selTeam};
-    }
+    // Other matches' scores land here too; nothing to do unless this one moved.
+    if (!switched && same(display, matchBase.current)) return;
+    const base = matchBase.current;
+    matchBase.current = display;
+    if (matchDirty.current) setMatch(mine => mergeMatch(base, mine, display));
+    else setMatch(display);
   },[selWeek,selTeam,league.results,setupVersion]);
 
   const selDynPairs = selWeek===PLAYOFF_START_WEEK ? knockdownPairs
@@ -747,30 +736,39 @@ const [seasonYear] = useState(SEASON_YEAR);
   const t1id=selTeam, t2id=opp||0;
 
 
-  async function saveMatch(matchToSave){
-    if(!t1id||!t2id) return;
-    const m = matchToSave || match;
-    const[tlow,thigh]=t1id<t2id?[t1id,t2id]:[t2id,t1id];
+  async function saveMatch(m, week = selWeek, team = t1id, other = t2id){
+    if(!team||!other) return null;
+    const edits = matchEdits.current;
+    const[tlow,thigh]=team<other?[team,other]:[other,team];
     const hcpSnapshot = {
-      [tlow]: [0,1].map(pi => getEffectiveHcp(tlow, pi, selWeek, league.results, league.handicaps, league.hcpOverrides||{}, league.cancelledWeeks)),
-      [thigh]: [0,1].map(pi => getEffectiveHcp(thigh, pi, selWeek, league.results, league.handicaps, league.hcpOverrides||{}, league.cancelledWeeks)),
+      [tlow]: [0,1].map(pi => getEffectiveHcp(tlow, pi, week, league.results, league.handicaps, league.hcpOverrides||{}, league.cancelledWeeks)),
+      [thigh]: [0,1].map(pi => getEffectiveHcp(thigh, pi, week, league.results, league.handicaps, league.hcpOverrides||{}, league.cancelledWeeks)),
     };
     // Unrounded alongside the rounded snapshot, so low/high pairings compare
     // precisely instead of letting 6.4 and 6.6 both round to 6 and fall back to
     // roster order. Only new records carry it; older ones keep the rounded path.
     const hcpSnapshotRaw = {
-      [tlow]: [0,1].map(pi => getEffectiveHcpRaw(tlow, pi, selWeek, league.results, league.handicaps, league.hcpOverrides||{}, league.cancelledWeeks)),
-      [thigh]: [0,1].map(pi => getEffectiveHcpRaw(thigh, pi, selWeek, league.results, league.handicaps, league.hcpOverrides||{}, league.cancelledWeeks)),
+      [tlow]: [0,1].map(pi => getEffectiveHcpRaw(tlow, pi, week, league.results, league.handicaps, league.hcpOverrides||{}, league.cancelledWeeks)),
+      [thigh]: [0,1].map(pi => getEffectiveHcpRaw(thigh, pi, week, league.results, league.handicaps, league.hcpOverrides||{}, league.cancelledWeeks)),
     };
-    const toSave = selTeam===tlow
+    const toSave = team===tlow
       ? {...m, hcpSnapshot, hcpSnapshotRaw}
       : {...m, hcpSnapshot, hcpSnapshotRaw, t1scores:m.t2scores, t1types:m.t2types, t2scores:m.t1scores, t2types:m.t1types};
-    await saveMatchDoc(toSave, selWeek, tlow, thigh);
+    if (!await saveMatchDoc(toSave, week, tlow, thigh)) return null; // stays dirty, so the edits aren't lost
+    // Typing during the save stays dirty and goes out with the next one.
+    if (edits === matchEdits.current) matchDirty.current = false;
     setScanMsg("✓ Saved");
     setTimeout(()=>setScanMsg(""),2000);
+    return toSave;
   }
 
+  // Autosave 5s after the last edit made on this phone. Scores merged in from other
+  // phones change `match` too, but must not restart the clock or a busy match
+  // would never save. The ref makes the timer save the match as it is by then.
   const autoSaveTimer = useRef(null);
+  const autoSaveFor = useRef(0); // the edit count the current timer is for
+  const saveLatest = useRef(null);
+  saveLatest.current = () => saveMatch(match);
   const matchHasScores = (m) => m && (
     (m.t1scores||[]).some(arr=>(arr||[]).some(v=>v>0)) ||
     (m.t2scores||[]).some(arr=>(arr||[]).some(v=>v>0))
@@ -778,11 +776,12 @@ const [seasonYear] = useState(SEASON_YEAR);
   useEffect(()=>{
     if(!t1id||!t2id) return;
     if(!matchHasScores(match)) return;
-    if(!matchDirty.current) return;
-    if(autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
-    autoSaveTimer.current = setTimeout(()=>saveMatch(match), 5000);
-    return ()=>clearTimeout(autoSaveTimer.current);
+    if(!matchDirty.current || autoSaveFor.current === matchEdits.current) return;
+    autoSaveFor.current = matchEdits.current;
+    clearTimeout(autoSaveTimer.current);
+    autoSaveTimer.current = setTimeout(()=>{ if(matchDirty.current) saveLatest.current(); }, 5000);
   },[match]);
+  useEffect(()=>()=>clearTimeout(autoSaveTimer.current),[]);
 
   // Week 18 (Knockdown) has no static pairs in SCHEDULE — they're computed
   // dynamically from seeds. Splice them in so the stats engine (which reads
@@ -862,6 +861,7 @@ const [seasonYear] = useState(SEASON_YEAR);
   const setMatchUser = (fn) => {
     if (!canEditCurrentMatch) return;
     matchDirty.current = true;
+    matchEdits.current++;
     setMatch(fn);
   };
 

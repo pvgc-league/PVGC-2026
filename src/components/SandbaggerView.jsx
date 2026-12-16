@@ -1,6 +1,6 @@
 // Sandbagger Index — half-joke, all-math.
 import React, { useMemo, useState } from "react";
-import { PAR, SI, RAINOUT_SUB, ALL_PLAYERS, TEAMS, SCHEDULE, PLAYOFF_START_WEEK } from "../constants/league";
+import { PAR, SI, RAINOUT_SUB, ALL_PLAYERS, TEAMS, SCHEDULE, PLAYOFF_START_WEEK, SEASON_YEAR } from "../constants/league";
 import { stabPts, hcpStr, isWeekCancelled } from "../lib/leagueLogic";
 import { G, GO, R, M, BG, CREAM, GOLD, CARD2, FD, FB } from "../constants/theme";
 import { fmtDate } from "../lib/format";
@@ -323,7 +323,7 @@ function BanditReport({ pKey, index, allIndex }) {
       `Sandbagger Index: ${d.score}/100 — ${t.label}`,
       `  Δ vs HCP: ${d.s1}  ·  Consistency: ${d.s2}  ·  Win Rate: ${d.s3}  ·  Trend: ${d.s4}`,
       `Avg beats HCP by ${d.meanDelta>0?"+":""}${d.meanDelta} strokes  ·  Win rate ${(d.winRate*100).toFixed(0)}%`,
-      `PVGC 2026  —  For entertainment only. Probably.`,
+      `PVGC ${SEASON_YEAR}  —  For entertainment only. Probably.`,
     ].join("\n");
     if (navigator.share) {
       try { await navigator.share({text:txt}); return; } catch(_) {}

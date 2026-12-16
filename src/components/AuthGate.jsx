@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { SEASON_YEAR } from "../constants/league";
 import { auth, firebase, LEAGUE_DOC } from "../firebase/client";
 
 const APP_URL = "https://pvgc-league.github.io/PVGC-2026/";
@@ -27,7 +28,14 @@ export default function AuthGate({ children }) {
         setErrorMsg(`${u.email} is not authorized. Contact your league admin.`);
         setStep("denied");
       }
-    } catch {
+    } catch (e) {
+      // The database refusing them is an answer, not a network problem.
+      if (e?.code === "permission-denied") {
+        await auth.signOut();
+        setErrorMsg(`${u.email} is not authorized. Contact your league admin.`);
+        setStep("denied");
+        return;
+      }
       // If we can't fetch the list, allow through (avoids lockout on network error)
       setUser(u);
     }
@@ -115,7 +123,7 @@ export default function AuthGate({ children }) {
       <div style={card}>
         <div style={{ fontSize: "36px", marginBottom: "8px" }}>⛳</div>
         <div style={{ fontSize: "22px", fontWeight: 800, color: "#1a4d2e", marginBottom: "4px" }}>PVGC League</div>
-        <div style={{ fontSize: "13px", color: "#999", marginBottom: "28px" }}>2026 Season</div>
+        <div style={{ fontSize: "13px", color: "#999", marginBottom: "28px" }}>{SEASON_YEAR} Season</div>
 
         {step === "sent" ? (
           <div style={{ textAlign: "center" }}>

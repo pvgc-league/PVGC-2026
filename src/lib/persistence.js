@@ -110,6 +110,56 @@ function applySnapshotToLeague(prevLeague, payload, defaultHcp) {
   };
 }
 
+// Fields that describe the club rather than the season. Empty nearly always means
+// "this client never loaded it", not "the user cleared it". Writing those empties
+// once flattened the carried 2027 config, access control included.
+const CLUB_FIELDS = ["contacts", "subs", "allowedEmails", "adminEmails", "budget"];
+const isEmpty = (v) => !v || (Array.isArray(v) ? v.length === 0 : Object.keys(v).length === 0);
+
+// The league doc as stored (scores live in weekScores), minus empty club fields.
+function leaguePayload(next) {
+  const payload = {
+    handicaps: next.handicaps || {},
+    hcpOverrides: next.hcpOverrides || {},
+    loHiOverrides: next.loHiOverrides || {},
+    seedOverrides: next.seedOverrides || [],
+    budget: next.budget || {},
+    dues: next.dues || {},
+    cancelledWeeks: [...toSet(next.cancelledWeeks)],
+    readOnlyWeeks: next.readOnlyWeeks || [],
+    contacts: next.contacts || {},
+    subs: next.subs || [],
+    allowedEmails: next.allowedEmails || [],
+    adminEmails: next.adminEmails || [],
+    banner: next.banner || {},
+    recaps: next.recaps || {},
+    recapEnabled: !!next.recapEnabled,
+    locked: !!next.locked,
+  };
+  for (const k of CLUB_FIELDS) if (isEmpty(payload[k])) delete payload[k];
+  return payload;
+}
+
+// Only what this edit changed, so saving one thing can't put back an older copy of
+// another. Write it with mergeFields: plain merge can't remove a key from a map,
+// which is how cleared handicap and Low/High overrides used to come back.
+function changedLeagueFields(prev, next) {
+  const before = leaguePayload(prev), after = leaguePayload(next);
+  return Object.fromEntries(Object.entries(after).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(before[k])));
+}
+
+// What a snapshot restore writes to the league doc. Use with mergeFields, so fields
+// snapshots don't hold (adminPin, rules) are left alone.
+function restorePayload(snapshot, roster) {
+  const payload = { ...leaguePayload(snapshot), results: {} };
+  // These are keyed by team slot. If players have moved since, the old copies would
+  // land on the wrong people; today's are right.
+  if (snapshot._roster && JSON.stringify(snapshot._roster) !== JSON.stringify(roster)) {
+    for (const k of ["contacts", "dues", "handicaps"]) delete payload[k];
+  }
+  return payload;
+}
+
 // Season lock policy. A locked (archived) season rejects every write except the
 // one that explicitly unlocks it — otherwise the season could never be reopened.
 // Fails closed on purpose: a `next` that dropped the flag entirely counts as a
@@ -120,6 +170,9 @@ function isLeagueWriteBlocked(league, next) {
 }
 
 export {
+  leaguePayload,
+  changedLeagueFields,
+  restorePayload,
   isLeagueWriteBlocked,
   toSet,
   normalizeMatch,

@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { TEAMS, PAR, SI, SCHEDULE, BASE_TEE_TIMES, getTeeTimes } from "../constants/league";
+import { TEAMS, PAR, SI, SCHEDULE, SEASON_YEAR, BASE_TEE_TIMES, getTeeTimes } from "../constants/league";
 import { computeTeamTotal, calcLeagueStats, rankStandings, matchKey, slotHcp, slotName, stabPts, hcpStr } from "../lib/leagueLogic";
 import { fmtDate } from "../lib/format";
 
@@ -178,7 +178,7 @@ export default function RecapScreen({ league, saveLeague, isAdmin, schedule = SC
     const P = [];
     P.push(`<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;width:100%;max-width:600px;color:#17281e;line-height:1.5">`);
     P.push(`<div style="background:${G};color:#fff;padding:14px 18px;border-radius:10px">`);
-    P.push(`<div style="font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#cfe6d5;font-weight:700">Pickering Valley Golf Club · 2026</div>`);
+    P.push(`<div style="font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#cfe6d5;font-weight:700">Pickering Valley Golf Club · ${SEASON_YEAR}</div>`);
     P.push(`<div style="font-size:22px;font-weight:800;margin-top:3px">${esc(roundName)} Recap</div>`);
     if (dateStr) P.push(`<div style="font-size:13px;color:#dbe9dd;margin-top:2px">${esc(dateStr)}</div>`);
     P.push(`</div><div style="padding:14px 4px">`);

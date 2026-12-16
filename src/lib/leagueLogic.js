@@ -13,6 +13,7 @@ import {
   PLAYOFF_START_WEEK,
   isNewMember,
   getTeeTimes,
+  SEASON_YEAR,
 } from "../constants/league";
 
 const REGULAR_SEASON_MAX_WEEK = PLAYOFF_START_WEEK - 1;
@@ -918,7 +919,7 @@ function buildWeekRecap(week, results, handicaps, cancelledWeeks=null, loHiOverr
   const lines = [];
   const hr = (char="─", len=42) => char.repeat(len);
 
-  lines.push(`PVGC 2026 — ${ROUND[week] ? `${ROUND[week]} (Week ${week})` : `Week ${week}`} Recap${weekInfo?.date ? ` (${weekInfo.date})` : ""}`);
+  lines.push(`PVGC ${SEASON_YEAR} — ${ROUND[week] ? `${ROUND[week]} (Week ${week})` : `Week ${week}`} Recap${weekInfo?.date ? ` (${weekInfo.date})` : ""}`);
   lines.push(hr("="));
   lines.push("");
 
