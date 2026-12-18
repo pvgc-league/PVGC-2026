@@ -45,9 +45,13 @@ describe("Home during the season", () => {
     expect(t).toMatch(/Score my match/);
   });
 
-  it("shows your standing and last week's result", () => {
-    expect(t).toMatch(/Standing of 18 · \d+ pts \d+(st|nd|rd|th)/);
+  it("shows last week's result", () => {
     expect(t).toMatch(/Week \d · \d–\d vs [A-Za-z -]+ (Won|Lost|Halved)/);
+  });
+
+  it("leaves standings to the Standings tab", () => {
+    expect(t).not.toMatch(/Standing/);
+    expect(t).not.toMatch(/ of 18 /);
   });
 });
 
@@ -66,9 +70,9 @@ describe("Home in the off-season", () => {
     expect(t).toMatch(/Wed, Apr 14 In 17 weeks · the schedule is still being set/);
   });
 
-  it("shows how last season ended", () => {
-    expect(t).toMatch(/2026 season/);
-    expect(t).toMatch(/Your team finished \d+(st|nd|rd|th) of 18 with \d+ points/);
+  it("shows last season's champions, without the standings", () => {
+    expect(t).toMatch(/2026 season 🏆 Champions Carickhoff & Schantz/);
+    expect(t).not.toMatch(/finished/);
     expect(t).not.toMatch(/Score my match/);
   });
 });

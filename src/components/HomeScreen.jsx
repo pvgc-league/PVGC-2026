@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { G, GO, R, M, CREAM, GOLD, FD, FB } from "../constants/theme";
-import { nextMatch, standingOf, lastResult, countdown, shortDate, ordinal, latestChampion, daysUntil } from "../lib/myWeek";
+import { nextMatch, lastResult, countdown, shortDate, latestChampion, daysUntil } from "../lib/myWeek";
 import { Partners } from "./ui";
 
 // What a player opens the app for: their match, one tap to score it, and how
@@ -14,7 +14,6 @@ export default function HomeScreen({
 
   const team = teams[tid];
   const match = nextMatch(tid, { schedule, getTeeTimes, today, cancelled: cancelledWeeks });
-  const standing = standingOf(tid, teamStandings);
   const last = lastResult(tid, { weeklyTeamPts, schedule, beforeWeek: match ? match.week : 99 });
   const opp = match ? teams[match.opponent] : null;
   const myHcps = match ? [0, 1].map((pi) => ({ name: pi === 0 ? team.p1 : team.p2, hcp: hcpFor(tid, pi, match.week) })) : [];
@@ -50,22 +49,13 @@ export default function HomeScreen({
           <button onClick={() => onScore(match.week)} style={cta}>Score my match</button>
         </section>
       ) : (
-        <OffSeason opener={opener} today={today} champions={champions} seasonYear={seasonYear} standing={standing} />
+        <OffSeason opener={opener} today={today} champions={champions} seasonYear={seasonYear} />
       )}
 
-      {/* Full-width rows rather than two half-width boxes: a half-width box
-          is too narrow for "vs Carickhoff - Schantz" on a small phone. */}
-      {match && (standing || last) && (
+      {/* Last week's result. Standings aren't repeated here — they have their
+          own tab. A full-width row, so a long team name fits on a small phone. */}
+      {match && last && (
         <div style={{ display: "grid", gap: "8px" }}>
-          {standing && (
-            <button onClick={() => onOpen("standings")} style={row}>
-              <span style={{ flex: 1, minWidth: 0 }}>
-                <span style={miniLabel}>Standing</span>
-                <span style={rowSub}>of {standing.of} · {standing.points} pts</span>
-              </span>
-              <span style={miniValue}>{ordinal(standing.position)}</span>
-            </button>
-          )}
           {last && (
             <button onClick={() => onOpen("weekly")} style={row}>
               <span style={{ flex: 1, minWidth: 0 }}>
@@ -81,7 +71,7 @@ export default function HomeScreen({
   );
 }
 
-function OffSeason({ opener, today, champions, seasonYear, standing }) {
+function OffSeason({ opener, today, champions, seasonYear }) {
   const champ = latestChampion(champions);
   const days = opener ? daysUntil(opener.date, today) : null;
   return (
@@ -95,20 +85,15 @@ function OffSeason({ opener, today, champions, seasonYear, standing }) {
           </div>
         </section>
       )}
-      <section style={card}>
-        <div style={eyebrow}>{seasonYear} season</div>
-        {champ && champ.year === seasonYear && (
+      {champ && champ.year === seasonYear && (
+        <section style={card}>
+          <div style={eyebrow}>{seasonYear} season</div>
           <div style={{ margin: "6px 0 2px" }}>
             <div style={{ fontSize: "13px", color: M }}>🏆 Champions</div>
             <div style={{ fontSize: "19px", fontWeight: 700, color: CREAM }}>{champ.names.join(" & ")}</div>
           </div>
-        )}
-        {standing && (
-          <div style={{ fontSize: "15px", color: M, marginTop: "4px" }}>
-            Your team finished {ordinal(standing.position)} of {standing.of} with {standing.points} points.
-          </div>
-        )}
-      </section>
+        </section>
+      )}
     </>
   );
 }
