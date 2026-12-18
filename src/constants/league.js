@@ -159,6 +159,14 @@ function isNewMember(tid, pi) {
   return ACTIVE.isNewMember(tid, pi);
 }
 
+// Opening day of a season, for the off-season countdown on the home screen.
+// Drafts are flagged so the home screen can say the schedule isn't final.
+function seasonOpener(year) {
+  const first = SEASONS[year]?.SCHEDULE_RAW?.[0];
+  if (!first) return null;
+  return { year: Number(year), date: first[1], draft: isDraftSeason(year) };
+}
+
 export {
   PAR,
   SI,
@@ -186,4 +194,5 @@ export {
   SEASON_YEAR,
   setSeasonYear,
   isNewMember,
+  seasonOpener,
 };

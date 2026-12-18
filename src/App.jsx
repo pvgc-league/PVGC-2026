@@ -10,6 +10,9 @@ import {
   PLAYOFF_START_WEEK,
   SCHEDULE,
   setSeasonYear,
+  TEAMS,
+  getTeeTimes,
+  seasonOpener,
 } from "./constants/league";
 
 function Banner({ banner }) {
@@ -51,7 +54,10 @@ function calcCurrentWeek() {
   return 21;
 }
 import { G, R, M, BG, CREAM, GOLD, FD, FB } from "./constants/theme";
-import { NavBtn } from "./components/ui";
+import HomeScreen from "./components/HomeScreen";
+import { BottomNav, SectionTabs, MoreMenu, BackToMore } from "./components/AppNav";
+import { sectionOf, isFullScreen } from "./lib/navigation";
+import { CHAMPIONS } from "./constants/champions";
 import EntryTab from "./components/EntryTab";
 import ScheduleScreen from "./components/ScheduleScreen";
 import ScoringScreen from "./components/ScoringScreen";
@@ -112,7 +118,7 @@ function editLosesScores(existing, next) {
 }
 
 function App() {
-  const [screen,  setScreen]  = useState("schedule");
+  const [screen,  setScreen]  = useState("home");
   const prevScreenRef = React.useRef("schedule"); // last non-live screen, for the Live "Menu" exit
   React.useEffect(() => { if (screen !== "live") prevScreenRef.current = screen; }, [screen]);
   const [selPlayer, setSelPlayer] = useState(null); // {tid, pi} — set when navigating from POTY
@@ -140,7 +146,6 @@ const [seasonYear] = useState(SEASON_YEAR);
   const [userName] = useState(() => localStorage.getItem("pvgc_user") || "");
   const [isAdmin, setIsAdmin] = useState(() => localStorage.getItem("pvgc_admin") === "1");
   const [adminPin, setAdminPin] = useState(""); // loaded from Firebase
-  const [moreOpen, setMoreOpen] = useState(false);
   // Play mode: the stripped-down Scoring layout used on the course. Opt-in per
   // visit, and it hides the sticky header the same way Live does.
   const [playMode, setPlayMode] = useState(false);
@@ -865,18 +870,44 @@ const [seasonYear] = useState(SEASON_YEAR);
     setMatch(fn);
   };
 
-  const TABS=["schedule","live","scoring","entry","standings","weekly","poty","hcp","playoffs","players","rules","admin"];
-  const PRIMARY_TABS=["schedule","live","scoring","standings","players","poty","hcp","rules","contacts","weekly"].concat(league.recapEnabled?["recap"]:[]);
-  const MORE_TABS=["entry","playoffs","champions","stats","admin","roster","builder","verify","howto"].filter(t => !["verify","roster","builder"].includes(t) || isAdmin);
-  const TAB_LABEL={schedule:"Schedule",live:"Live",scoring:"Scoring",entry:"Entry",standings:"Standings",weekly:"Weekly",poty:"POTY",hcp:"HCP",playoffs:"Playoffs",players:"Players",contacts:"Subs",stats:"Stats",rules:"Rules",admin:"Admin",roster:"Manage Players",builder:"Build Schedule",verify:"Verify",howto:"How To",recap:"Recap",champions:"Champions"};
-  const inMore = MORE_TABS.includes(screen);
+  // ── Getting around ──────────────────────────────────────────────────────
+  const fullScreen = isFullScreen(screen, { playMode });
+  function go(next) {
+    if (next === "players") setSelPlayer(null);
+    setScreen(next);
+    window.scrollTo(0, 0);
+  }
+
+  // Your team: from your sign-in email when it's on the roster, otherwise the
+  // team you picked on this phone (asked once on the home screen).
+  const [pickedTeam, setPickedTeam] = useState(() => {
+    const t = parseInt(localStorage.getItem("pvgc_my_team") || "", 10);
+    return t >= 1 && t <= 18 ? t : null;
+  });
+  const [askTeam, setAskTeam] = useState(false);
+  const myTid = askTeam ? null : (currentUserTid || pickedTeam);
+  function pickMyTeam(t) {
+    if (t == null) { setAskTeam(true); return; }
+    localStorage.setItem("pvgc_my_team", String(t));
+    setPickedTeam(t); setAskTeam(false); setTeam(t); setEntryTeam(t);
+  }
+  const myFirstName = useMemo(() => {
+    for (const [key, c] of Object.entries(league.contacts || {})) {
+      if (!currentUserEmail || c?.email?.toLowerCase() !== currentUserEmail) continue;
+      const [t, pi] = key.split("-").map(Number);
+      if (t !== myTid) continue;
+      const full = pi === 0 ? TEAMS[t]?.p1 : TEAMS[t]?.p2;
+      return (full || "").split(" ")[0] || null;
+    }
+    return null;
+  }, [league.contacts, currentUserEmail, myTid]);
 
   // Current match doc (for confirm/lock)
   const [cTlow,cThigh] = t1id && t2id ? (t1id<t2id?[t1id,t2id]:[t2id,t1id]) : [0,0];
   const currentMk = cTlow && cThigh ? matchKey(selWeek,cTlow,cThigh) : null;
 
   return(
-    <div style={{minHeight:"100vh",background:BG,fontFamily:FB,color:CREAM,paddingBottom:"60px",
+    <div style={{minHeight:"100vh",background:BG,fontFamily:FB,color:CREAM,paddingBottom:fullScreen?"20px":"calc(84px + env(safe-area-inset-bottom))",
       backgroundImage:"radial-gradient(ellipse at 30% 0%,#dfe8d4 0%,transparent 50%),radial-gradient(ellipse at 70% 100%,#e8e0cc 0%,transparent 50%)"}}>
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=DM+Mono:wght@300;400;500&display=swap');
@@ -915,57 +946,57 @@ const [seasonYear] = useState(SEASON_YEAR);
         </div>
       )}
 
-      {screen!=="live" && !(screen==="scoring" && playMode) && (
-      <div style={{padding:"12px 18px 0 18px",
-        display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:"8px",
-        background:"#ffffff",position:"sticky",top:0,zIndex:20,
-        borderBottom:`3px solid ${G}`,
-        boxShadow:"0 3px 10px rgba(26,61,36,0.12)"}}>
-        <div style={{display:"flex",alignItems:"center",gap:"13px",paddingBottom:"12px"}}>
-          <div>
-            <div style={{fontFamily:FD,fontSize:"20px",color:"#0f2a14",letterSpacing:"0.02em",fontWeight:700}}>PVGC {seasonYear} League</div>
-            <div style={{fontSize:"11px",color:"#3a5a3a",marginTop:"1px",letterSpacing:"0.1em",textTransform:"uppercase",fontWeight:500}}>
-              Pickering Valley · 18 Teams · Stableford · <span style={{color:GOLD}}>v4.0</span> · <span style={{color:"#2f5a3a"}}>{LEAGUE_DOC_ID}</span>
-            </div>
+      {!fullScreen && (
+      <div style={{position:"sticky",top:0,zIndex:20,background:"#ffffff",borderBottom:`1px solid ${GOLD}33`,
+        boxShadow:"0 2px 8px rgba(26,61,36,0.08)"}}>
+        {/* One slim row: the league and the season. The seventeen tabs that used
+            to wrap onto three rows here now live in the bar along the bottom. */}
+        <div style={{maxWidth:"900px",margin:"0 auto",padding:"10px 16px",display:"flex",alignItems:"center",justifyContent:"space-between",gap:"10px"}}>
+          <div style={{minWidth:0}}>
+            <div style={{fontFamily:FD,fontSize:"21px",color:"#0f2a14",fontWeight:700,lineHeight:1.1}}>PVGC {seasonYear}</div>
+            {isAdmin && <div style={{fontSize:"11px",color:"#3a5a3a",letterSpacing:"0.06em"}}>{LEAGUE_DOC_ID}</div>}
           </div>
-          <div style={{display:"flex",alignItems:"center",gap:"6px"}}>
-            <span style={{fontSize:"11px",color:"#3a5a3a",letterSpacing:"0.08em",textTransform:"uppercase"}}>Season</span>
-            <select
-              value={seasonYear}
-              onChange={(e)=>changeSeason(parseInt(e.target.value, 10))}
-              style={{
-                background:"rgba(255,255,255,0.95)", border:`1px solid ${GOLD}44`,
-                borderRadius:"7px", color:"#0f2a14", fontFamily:FB, fontSize:"13px",
-                padding:"4px 8px", cursor:"pointer", outline:"none"
-              }}>
-              {AVAILABLE_SEASONS.map((y)=><option key={y} value={y}>{y}{isDraftSeason(y)?" (draft)":""}</option>)}
-            </select>
-          </div>
+          <select
+            value={seasonYear}
+            aria-label="Season"
+            onChange={(e)=>changeSeason(parseInt(e.target.value, 10))}
+            style={{
+              background:"rgba(255,255,255,0.95)", border:`1px solid ${GOLD}44`,
+              borderRadius:"8px", color:"#0f2a14", fontFamily:FB, fontSize:"14px",
+              padding:"6px 8px", cursor:"pointer", outline:"none"
+            }}>
+            {AVAILABLE_SEASONS.map((y)=><option key={y} value={y}>{y}{isDraftSeason(y)?" (draft)":""}</option>)}
+          </select>
         </div>
-        <div style={{display:"flex",gap:"0px",flexWrap:"wrap"}}>
-          {PRIMARY_TABS.map(t=>(
-            <NavBtn key={t} active={screen===t} onClick={()=>{setScreen(t);setMoreOpen(false);}}>
-              {TAB_LABEL[t]}
-            </NavBtn>
-          ))}
-          <NavBtn active={inMore||moreOpen} onClick={()=>setMoreOpen(o=>!o)}>
-            {inMore ? TAB_LABEL[screen] : "More"} {moreOpen?"▴":"▾"}
-          </NavBtn>
-        </div>
-        {moreOpen&&(
-          <div style={{
-            width:"100%", borderTop:`1px solid ${G}22`,
-            display:"flex", flexWrap:"wrap", gap:"0px",
-            background:"#f8f5ee", paddingBottom:"6px"
-          }}>
-            {MORE_TABS.map(t=>(
-              <NavBtn key={t} active={screen===t} onClick={()=>{if(t==="players") setSelPlayer(null); setScreen(t);setMoreOpen(false);}}>
-                {TAB_LABEL[t]}
-              </NavBtn>
-            ))}
-          </div>
-        )}
+        {sectionOf(screen)==="more" && screen!=="more"
+          ? <BackToMore onGo={go} />
+          : <SectionTabs screen={screen} onGo={go} isAdmin={isAdmin} recapEnabled={!!league.recapEnabled} />}
       </div>
+      )}
+
+      {screen==="home"&&(
+        <HomeScreen
+          tid={myTid}
+          firstName={myFirstName}
+          teams={TEAMS}
+          schedule={SCHEDULE}
+          getTeeTimes={getTeeTimes}
+          cancelledWeeks={toSet(league.cancelledWeeks)}
+          teamStandings={teamStandings}
+          weeklyTeamPts={weeklyTeamPts}
+          hcpFor={(tid, pi, week) => getEffectiveHcp(tid, pi, week, league.results, league.handicaps, league.hcpOverrides || {}, league.cancelledWeeks)}
+          champions={CHAMPIONS}
+          seasonYear={seasonYear}
+          opener={seasonOpener(seasonYear + 1)}
+          onScore={(week) => { setTeam(myTid); setEntryTeam(myTid); setWeek(week); go("scoring"); }}
+          onPickTeam={currentUserTid ? null : pickMyTeam}
+          onOpen={go}
+        />
+      )}
+
+      {screen==="more"&&(
+        <MoreMenu onGo={go} isAdmin={isAdmin} recapEnabled={!!league.recapEnabled}
+          footer={<div style={{fontSize:"12px",color:"#3a5a3a",textAlign:"center",marginTop:"8px"}}>Pickering Valley · 18 teams · Stableford</div>} />
       )}
 
       {screen==="roster"&&isAdmin&&(
@@ -1007,7 +1038,7 @@ const [seasonYear] = useState(SEASON_YEAR);
           cancelledWeeks={cancelledWeeks}
           currentUserTid={currentUserTid}
           ready={fbStatus === "loaded"}
-          onPlayerClick={(tid, pi) => { setSelPlayer({ tid, pi }); setScreen("players"); setMoreOpen(false); }}
+          onPlayerClick={(tid, pi) => { setSelPlayer({ tid, pi }); setScreen("players"); }}
           toggleCancelWeek={(w) => {
             const next = { ...league, cancelledWeeks: toSet(league.cancelledWeeks) };
             if (next.cancelledWeeks.has(w)) {
@@ -1078,7 +1109,7 @@ const [seasonYear] = useState(SEASON_YEAR);
           potyList={potyList}
           weeklyPoty={weeklyPoty}
           cancelledWeeks={cancelledWeeks}
-          onPlayerClick={(tid, pi) => { setSelPlayer({ tid, pi }); setScreen("players"); setMoreOpen(false); }}
+          onPlayerClick={(tid, pi) => { setSelPlayer({ tid, pi }); setScreen("players"); }}
         />
       )}
 
@@ -1210,6 +1241,7 @@ const [seasonYear] = useState(SEASON_YEAR);
         />
       )}
       </React.Fragment>
+      {!fullScreen && <BottomNav screen={screen} onGo={go} />}
     </div>
   );
 }
