@@ -254,11 +254,14 @@ function PlayerCard({ tid, pi, league, onClick, schedule = SCHEDULE }) {
           {name?.charAt(0)}
         </div>
         <div style={{ minWidth: 0, flex: 1 }}>
-          <div style={{ fontSize: "14px", fontWeight: 700, color: CREAM, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", display: "flex", alignItems: "center", gap: "5px" }}>
-            <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{name}</span>
-            <TrophyBadge count={winsFor(name)} />
+          {/* The name used to sit on a one-line strip that hid anything
+              spilling out of it, and on an iPhone that clipped the tops of the
+              letters and the trophy. Now it has room, and a long name wraps
+              rather than being cut off. */}
+          <div className="player-card-name" style={{ fontSize: "16px", fontWeight: 700, color: CREAM, lineHeight: 1.3, overflowWrap: "anywhere" }}>
+            {name}{" "}<TrophyBadge count={winsFor(name)} size={13} />
           </div>
-          <div style={{ fontSize: "11px", color: M, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          <div style={{ fontSize: "13px", color: M, lineHeight: 1.3 }}>
             {team?.name}
           </div>
         </div>
