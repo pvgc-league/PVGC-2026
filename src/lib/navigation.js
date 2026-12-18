@@ -16,17 +16,18 @@ export const SECTIONS = [
   { id: "more",      label: "More",      screens: ["more", "rules", "howto", "recap", "admin", "roster", "builder", "verify"] },
 ];
 
-// Plain names. The short ones are for the tab row inside a section, where four
+// Plain names (POTY excepted: the league knows it by that). The short ones are for the tab row inside a section, where four
 // or five have to fit across a phone.
 export const LABELS = {
   home: "My week", schedule: "Schedule",
   live: "Live", scoring: "Scoring", entry: "Entry",
-  standings: "Season", weekly: "This week", poty: "Player of the Year", playoffs: "Playoffs",
+  standings: "Season", weekly: "This week", poty: "POTY", playoffs: "Playoffs",
   players: "Players", hcp: "Handicaps", contacts: "Subs & Contacts", stats: "Stats", champions: "Champions",
   more: "More", rules: "Rules", howto: "How to", recap: "Weekly recap",
   admin: "Admin", roster: "Manage Players", builder: "Build Schedule", verify: "Verify scores",
 };
-export const SHORT_LABELS = { ...LABELS, poty: "Player of Yr", contacts: "Subs" };
+// POTY stays POTY — it's what the league calls it.
+export const SHORT_LABELS = { ...LABELS, contacts: "Subs" };
 
 // Organizer tools: only shown with admin unlocked.
 export const ADMIN_ONLY = ["admin", "roster", "builder", "verify"];

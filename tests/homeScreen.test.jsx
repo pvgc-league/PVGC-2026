@@ -96,7 +96,7 @@ describe("navigation pieces", () => {
 
   it("shows the standings tabs with plain names", () => {
     const t = renderToStaticMarkup(<SectionTabs screen="poty" onGo={noop} isAdmin={false} />).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-    expect(t).toBe("Season This week Player of Yr Playoffs");
+    expect(t).toBe("Season This week POTY Playoffs");
   });
 
   it("keeps organizer tools out of a player's More menu", () => {

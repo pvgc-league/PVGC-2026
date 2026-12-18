@@ -65,11 +65,11 @@ describe("what a player sees", () => {
     expect(moreMenu({ recapEnabled: true }).everyone).toEqual(["rules", "howto", "recap"]);
   });
 
-  it("uses plain names, not shorthand", () => {
-    expect(LABELS.poty).toBe("Player of the Year");
+  it("uses plain names, keeping POTY as the league calls it", () => {
+    expect(LABELS.poty).toBe("POTY");
+    expect(SHORT_LABELS.poty).toBe("POTY");
     expect(LABELS.hcp).toBe("Handicaps");
     expect(LABELS.contacts).toBe("Subs & Contacts");
-    expect(SHORT_LABELS.poty.length).toBeLessThanOrEqual(12);
   });
 });
 
