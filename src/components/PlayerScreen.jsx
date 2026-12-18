@@ -254,22 +254,22 @@ function PlayerCard({ tid, pi, league, onClick, schedule = SCHEDULE }) {
           {name?.charAt(0)}
         </div>
         <div style={{ minWidth: 0, flex: 1 }}>
-          {/* The name used to sit on a one-line strip that hid anything
-              spilling out of it, and on an iPhone that clipped the tops of the
-              letters and the trophy. Now it has room, and a long name wraps
-              rather than being cut off. */}
-          <div className="player-card-name" style={{ fontSize: "16px", fontWeight: 700, color: CREAM, lineHeight: 1.3, overflowWrap: "anywhere" }}>
+          {/* One line, never clipped: the name has the tile's full width (the
+              eligibility badge sits on the team line below), the longest
+              names are set a touch smaller, and nothing hides overflow — that
+              used to cut the tops off the letters on an iPhone. */}
+          <div className="player-card-name" style={{ fontSize: (name || "").length >= 15 ? "15px" : "16px", fontWeight: 700, color: CREAM, lineHeight: 1.3, whiteSpace: "nowrap" }}>
             {name}{" "}<TrophyBadge count={winsFor(name)} size={13} />
           </div>
-          <div style={{ fontSize: "13px", color: M, lineHeight: 1.3 }}>
-            {team?.name}
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "2px" }}>
+            <span style={{ fontSize: "13px", color: M, lineHeight: 1.3, whiteSpace: "nowrap" }}>{team?.name}</span>
+            <span style={{
+              fontSize: "10px", fontWeight: 700, padding: "2px 7px", borderRadius: "5px",
+              background: eligColor + "20", color: eligColor, border: `1px solid ${eligColor}44`,
+              flexShrink: 0, whiteSpace: "nowrap",
+            }}>{eligLabel}</span>
           </div>
         </div>
-        <span style={{
-          fontSize: "10px", fontWeight: 700, padding: "2px 7px", borderRadius: "5px",
-          background: eligColor + "20", color: eligColor, border: `1px solid ${eligColor}44`,
-          flexShrink: 0,
-        }}>{eligLabel}</span>
       </div>
       <div style={{ display: "flex", gap: "10px" }}>
         <div style={{ textAlign: "center", flex: 1 }}>

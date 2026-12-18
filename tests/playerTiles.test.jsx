@@ -17,18 +17,19 @@ describe("player tiles", () => {
     expect(names.length).toBeGreaterThanOrEqual(30);
   });
 
-  it("never clips the name — no hidden overflow, no forced single line", () => {
+  it("keeps every name on one line — no wrapping, nothing clipped", () => {
     for (const [, style] of names) {
+      expect(style).toMatch(/white-space:nowrap/);
       expect(style).not.toMatch(/overflow:\s*hidden/);
-      expect(style).not.toMatch(/white-space:\s*nowrap/);
+      expect(style).toMatch(/line-height:1.3/);
     }
   });
 
-  it("gives the name room to breathe and lets a long one wrap", () => {
-    const [, style] = names[0];
-    expect(style).toMatch(/font-size:16px/);
-    expect(style).toMatch(/line-height:1.3/);
-    expect(style).toMatch(/overflow-wrap:anywhere/);
+  it("sets the longest names a touch smaller so they fit", () => {
+    const long = names.find(([, , inner]) => inner.includes("Scott Lightbody"));
+    const short = names.find(([, , inner]) => inner.includes("Karl Dagg"));
+    expect(long[1]).toMatch(/font-size:15px/);
+    expect(short[1]).toMatch(/font-size:16px/);
   });
 
   it("keeps the trophies on the name line", () => {
