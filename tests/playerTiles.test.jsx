@@ -25,11 +25,10 @@ describe("player tiles", () => {
     }
   });
 
-  it("sets the longest names a touch smaller so they fit", () => {
-    const long = names.find(([, , inner]) => inner.includes("Scott Lightbody"));
-    const short = names.find(([, , inner]) => inner.includes("Karl Dagg"));
-    expect(long[1]).toMatch(/font-size:15px/);
-    expect(short[1]).toMatch(/font-size:16px/);
+  it("leads the card with the name — no initial circle beside it", () => {
+    const card = html.slice(html.indexOf("Karl Dagg") - 600, html.indexOf("Karl Dagg"));
+    expect(card).not.toMatch(/border-radius:50%/);
+    expect(names[0][1]).toMatch(/font-size:17px/);
   });
 
   it("keeps the trophies on the name line", () => {

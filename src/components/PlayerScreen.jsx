@@ -244,31 +244,20 @@ function PlayerCard({ tid, pi, league, onClick, schedule = SCHEDULE }) {
       onMouseEnter={e => e.currentTarget.style.borderColor = GOLD + "66"}
       onMouseLeave={e => e.currentTarget.style.borderColor = GOLD + "22"}
     >
-      <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "8px" }}>
-        <div style={{
-          width: "34px", height: "34px", borderRadius: "50%",
-          background: G + "22", border: `1px solid ${G}44`,
-          display: "flex", alignItems: "center", justifyContent: "center",
-          fontSize: "13px", fontWeight: 700, color: G, flexShrink: 0,
-        }}>
-          {name?.charAt(0)}
+      {/* The name leads the card, across its full width — no initial circle
+          beside it — so even the longest name stays on one line. The team and
+          eligibility badge sit underneath. */}
+      <div style={{ marginBottom: "8px" }}>
+        <div className="player-card-name" style={{ fontSize: "17px", fontWeight: 700, color: CREAM, lineHeight: 1.3, whiteSpace: "nowrap" }}>
+          {name}{" "}<TrophyBadge count={winsFor(name)} size={13} />
         </div>
-        <div style={{ minWidth: 0, flex: 1 }}>
-          {/* One line, never clipped: the name has the tile's full width (the
-              eligibility badge sits on the team line below), the longest
-              names are set a touch smaller, and nothing hides overflow — that
-              used to cut the tops off the letters on an iPhone. */}
-          <div className="player-card-name" style={{ fontSize: (name || "").length >= 15 ? "15px" : "16px", fontWeight: 700, color: CREAM, lineHeight: 1.3, whiteSpace: "nowrap" }}>
-            {name}{" "}<TrophyBadge count={winsFor(name)} size={13} />
-          </div>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "2px" }}>
-            <span style={{ fontSize: "13px", color: M, lineHeight: 1.3, whiteSpace: "nowrap" }}>{team?.name}</span>
-            <span style={{
-              fontSize: "10px", fontWeight: 700, padding: "2px 7px", borderRadius: "5px",
-              background: eligColor + "20", color: eligColor, border: `1px solid ${eligColor}44`,
-              flexShrink: 0, whiteSpace: "nowrap",
-            }}>{eligLabel}</span>
-          </div>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "3px" }}>
+          <span style={{ fontSize: "13px", color: M, lineHeight: 1.3, whiteSpace: "nowrap" }}>{team?.name}</span>
+          <span style={{
+            fontSize: "10px", fontWeight: 700, padding: "2px 7px", borderRadius: "5px",
+            background: eligColor + "20", color: eligColor, border: `1px solid ${eligColor}44`,
+            flexShrink: 0, whiteSpace: "nowrap",
+          }}>{eligLabel}</span>
         </div>
       </div>
       <div style={{ display: "flex", gap: "10px" }}>
