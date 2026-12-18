@@ -40,8 +40,13 @@ function isAdminViewer() {
   }
 }
 
-// Drafts are hidden from the season picker unless you're an admin.
-const AVAILABLE_SEASONS = ALL_SEASONS.filter((y) => !isDraftSeason(y) || isAdminViewer());
+// Drafts are hidden from the season picker unless you're an admin. Worked out
+// when asked, not once at load: unlocking admin should show 2027 straight away,
+// and the Home Screen app has no reload button to make it appear otherwise.
+function availableSeasons(isAdmin = isAdminViewer()) {
+  return ALL_SEASONS.filter((y) => !isDraftSeason(y) || isAdmin);
+}
+const AVAILABLE_SEASONS = availableSeasons();
 
 function readSeasonYear() {
   if (typeof window === "undefined") return CURRENT_SEASON;
@@ -150,7 +155,7 @@ if (typeof window !== "undefined") {
 
 function setSeasonYear(year) {
   const y = parseInt(year, 10);
-  if (!AVAILABLE_SEASONS.includes(y)) return false;
+  if (!availableSeasons().includes(y)) return false;
   writeSeasonYear(y);
   return true;
 }
@@ -188,6 +193,7 @@ export {
   NEW_MEMBER_HCP_PCT,
   PLAYOFF_START_WEEK,
   AVAILABLE_SEASONS,
+  availableSeasons,
   CURRENT_SEASON,
   DRAFT_SEASONS,
   isDraftSeason,

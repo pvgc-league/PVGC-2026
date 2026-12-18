@@ -4,7 +4,7 @@ import {
   ALL_PLAYERS,
   DEFAULT_HCP,
   applySeasonSetup,
-  AVAILABLE_SEASONS,
+  availableSeasons,
   SEASON_YEAR,
   isDraftSeason,
   PLAYOFF_START_WEEK,
@@ -966,7 +966,7 @@ const [seasonYear] = useState(SEASON_YEAR);
               borderRadius:"8px", color:"#0f2a14", fontFamily:FB, fontSize:"14px",
               padding:"6px 8px", cursor:"pointer", outline:"none"
             }}>
-            {AVAILABLE_SEASONS.map((y)=><option key={y} value={y}>{y}{isDraftSeason(y)?" (draft)":""}</option>)}
+            {availableSeasons(isAdmin).map((y)=><option key={y} value={y}>{y}{isDraftSeason(y)?" (draft)":""}</option>)}
           </select>
         </div>
         {sectionOf(screen)==="more" && screen!=="more"
