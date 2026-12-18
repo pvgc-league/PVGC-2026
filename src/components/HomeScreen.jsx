@@ -31,11 +31,14 @@ export default function HomeScreen({
 
       {match ? (
         <section style={card}>
-          <div style={eyebrow}>
-            {match.daysAway <= 6 ? "This week" : "Next match"} · {shortDate(match.date)} · Week {match.week}
-            {match.daysAway > 0 && <span style={{ color: M, fontWeight: 600, textTransform: "none", letterSpacing: 0 }}> · {countdown(match.daysAway).toLowerCase()}</span>}
+          {/* Two short lines rather than one long one, so nothing breaks
+              mid-phrase on a narrow phone or with Display Zoom on. */}
+          <div style={eyebrow}>{match.daysAway <= 6 ? "This week" : "Next match"} · Week {match.week}</div>
+          <div style={{ fontSize: "14px", color: M, fontWeight: 600, marginTop: "2px" }}>
+            {shortDate(match.date)}{match.daysAway > 0 ? ` · ${countdown(match.daysAway).toLowerCase()}` : " · today"}
           </div>
-          <div style={{ fontSize: "22px", fontWeight: 700, color: CREAM, lineHeight: 1.2, margin: "6px 0 2px" }}>vs {opp?.name}</div>
+          {/* Shrinks a little on narrow screens so a long pairing stays on one line. */}
+          <div style={{ fontSize: "clamp(17px, 5.6vw, 22px)", fontWeight: 700, color: CREAM, lineHeight: 1.2, margin: "8px 0 2px" }}>vs {opp?.name}</div>
           <div style={{ fontSize: "15px", color: M }}>{opp?.p1} &amp; {opp?.p2}</div>
           <div style={{ display: "flex", gap: "22px", margin: "14px 0", flexWrap: "wrap" }}>
             {match.teeTime && <Stat label="Tee time" value={match.teeTime.replace(/\s?[AP]M$/i, "")} />}
@@ -47,20 +50,26 @@ export default function HomeScreen({
         <OffSeason opener={opener} today={today} champions={champions} seasonYear={seasonYear} standing={standing} />
       )}
 
+      {/* Full-width rows rather than two half-width boxes: a half-width box
+          is too narrow for "vs Carickhoff - Schantz" on a small phone. */}
       {match && (standing || last) && (
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+        <div style={{ display: "grid", gap: "8px" }}>
           {standing && (
-            <button onClick={() => onOpen("standings")} style={mini}>
-              <span style={miniLabel}>Standing</span>
+            <button onClick={() => onOpen("standings")} style={row}>
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span style={miniLabel}>Standing</span>
+                <span style={rowSub}>of {standing.of} · {standing.points} pts</span>
+              </span>
               <span style={miniValue}>{ordinal(standing.position)}</span>
-              <span style={miniSub}>of {standing.of} · {standing.points} pts</span>
             </button>
           )}
           {last && (
-            <button onClick={() => onOpen("weekly")} style={mini}>
-              <span style={miniLabel}>Week {last.week}</span>
+            <button onClick={() => onOpen("weekly")} style={row}>
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span style={miniLabel}>Week {last.week} · {last.matchPts}–{last.oppMatchPts}</span>
+                <span style={rowSub}>vs {teams[last.opponent]?.name}</span>
+              </span>
               <span style={{ ...miniValue, color: last.outcome === "Won" ? G : last.outcome === "Lost" ? R : CREAM }}>{last.outcome}</span>
-              <span style={miniSub}>{last.matchPts}–{last.oppMatchPts} vs {teams[last.opponent]?.name}</span>
             </button>
           )}
         </div>
@@ -86,8 +95,9 @@ function OffSeason({ opener, today, champions, seasonYear, standing }) {
       <section style={card}>
         <div style={eyebrow}>{seasonYear} season</div>
         {champ && champ.year === seasonYear && (
-          <div style={{ fontSize: "18px", fontWeight: 700, color: CREAM, margin: "6px 0 2px" }}>
-            🏆 Champions: {champ.names.join(" & ")}
+          <div style={{ margin: "6px 0 2px" }}>
+            <div style={{ fontSize: "13px", color: M }}>🏆 Champions</div>
+            <div style={{ fontSize: "19px", fontWeight: 700, color: CREAM }}>{champ.names.join(" & ")}</div>
           </div>
         )}
         {standing && (
@@ -138,7 +148,9 @@ const card = { background: "#fff", border: `1px solid ${GOLD}2e`, borderRadius: 
 const eyebrow = { fontSize: "12px", fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: GOLD };
 const cta = { display: "block", width: "100%", padding: "15px", border: "none", borderRadius: "12px", background: G, color: "#fff", fontFamily: FB, fontSize: "17px", fontWeight: 700, cursor: "pointer" };
 const mini = { background: "#fff", border: `1px solid ${GOLD}2e`, borderRadius: "14px", padding: "12px 14px", textAlign: "left", cursor: "pointer", fontFamily: FB, display: "flex", flexDirection: "column", gap: "2px" };
-const miniLabel = { fontSize: "12px", color: M };
+const miniLabel = { display: "block", fontSize: "12px", color: M };
 const miniValue = { fontSize: "22px", fontWeight: 700, color: CREAM };
 const miniSub = { fontSize: "13px", color: M };
+const row = { ...mini, flexDirection: "row", alignItems: "center", gap: "12px", width: "100%" };
+const rowSub = { display: "block", fontSize: "15px", fontWeight: 600, color: CREAM, overflowWrap: "anywhere" };
 const linkBtn = { border: "none", background: "transparent", padding: 0, color: GO, fontFamily: FB, fontSize: "13px", fontWeight: 600, cursor: "pointer", textDecoration: "underline" };

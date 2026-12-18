@@ -44,6 +44,7 @@ export function BottomNav({ screen, onGo }) {
                 display: "flex", flexDirection: "column", alignItems: "center", gap: "3px", padding: "8px 2px 7px",
                 border: "none", background: "transparent", cursor: "pointer", fontFamily: FB, fontSize: "11.5px",
                 fontWeight: on ? 700 : 600, color: on ? G : "#5f7464", minHeight: "56px",
+                whiteSpace: "nowrap", overflow: "visible", letterSpacing: "-0.01em",
               }}>
               <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">{ICONS[s.id]}</svg>
               {s.label}

@@ -96,7 +96,7 @@ export default function StandingsScreen({ teamStandings, weeklyTeamPts, movement
                       <td style={{
                         textAlign: "center", padding: "9px 8px", fontWeight: 700, fontSize: "13px", color: rc,
                         position: "sticky", left: 0, background: stickyBg, zIndex: 1,
-                        width: "36px",
+                        width: "36px", whiteSpace: "nowrap",   // "5T" stays on one line
                       }}>
                         {rank}<TieTag s={s} />
                         <MoveIndicator id={s.id} />

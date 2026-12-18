@@ -32,7 +32,7 @@ describe("Home during the season", () => {
 
   it("greets you and shows this week's match", () => {
     expect(t).toMatch(/Hi, Karl/);
-    expect(t).toMatch(/This week · Wed, Jun 17 · Week 10 · in 5 days/);
+    expect(t).toMatch(/This week · Week 10 Wed, Jun 17 · in 5 days/);
     expect(t).toMatch(/vs West - Herman Jack West & Ron Herman/);
   });
 
@@ -46,15 +46,15 @@ describe("Home during the season", () => {
   });
 
   it("shows your standing and last week's result", () => {
-    expect(t).toMatch(/Standing (\d+)(st|nd|rd|th) of 18 · \d+ pts/);
-    expect(t).toMatch(/Week \d (Won|Lost|Halved) \d–\d vs /);
+    expect(t).toMatch(/Standing of 18 · \d+ pts \d+(st|nd|rd|th)/);
+    expect(t).toMatch(/Week \d · \d–\d vs [A-Za-z -]+ (Won|Lost|Halved)/);
   });
 });
 
 describe("Home around a cancelled week", () => {
   it("skips a rained-out week to the next real match", () => {
     expect(league.cancelledWeeks.has(9)).toBe(true);
-    expect(home({ today: new Date("2026-06-05T09:00:00") })).toMatch(/Next match · Wed, Jun 17 · Week 10 · in 12 days/);
+    expect(home({ today: new Date("2026-06-05T09:00:00") })).toMatch(/Next match · Week 10 Wed, Jun 17 · in 12 days/);
   });
 });
 
