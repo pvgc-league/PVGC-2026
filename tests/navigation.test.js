@@ -41,7 +41,13 @@ describe("what a player sees", () => {
 
   it("keeps organizer tools out of sight", () => {
     for (const s of ADMIN_ONLY) expect(visible(s, player)).toBe(false);
-    expect(moreMenu(player).organizers).toEqual([]);
+  });
+
+  it("always shows Admin, because that's where admin gets unlocked", () => {
+    // A new phone or the Home Screen app starts locked; hiding Admin until
+    // unlocked left no way in.
+    expect(visible("admin", player)).toBe(true);
+    expect(moreMenu(player).organizers).toEqual(["admin"]);
   });
 
   it("still lets everyone enter scores — Entry isn't an admin tool", () => {

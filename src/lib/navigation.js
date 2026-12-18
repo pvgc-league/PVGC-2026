@@ -29,8 +29,11 @@ export const LABELS = {
 // POTY stays POTY — it's what the league calls it.
 export const SHORT_LABELS = { ...LABELS, contacts: "Subs" };
 
-// Organizer tools: only shown with admin unlocked.
-export const ADMIN_ONLY = ["admin", "roster", "builder", "verify"];
+// Organizer tools: only shown with admin unlocked. Admin itself is NOT in this
+// list — it's where admin gets unlocked, so hiding it until you're unlocked
+// left a new phone (or the Home Screen app) with no way in.
+export const ADMIN_ONLY = ["roster", "builder", "verify"];
+export const ORGANIZER_SCREENS = ["admin", ...ADMIN_ONLY];
 
 /** Screens this viewer can open. */
 export function visible(screen, { isAdmin = false, recapEnabled = false } = {}) {
@@ -60,8 +63,8 @@ export function sectionHome(sectionId) {
 export function moreMenu(opts = {}) {
   const items = SECTIONS.find((x) => x.id === "more").screens.filter((sc) => sc !== "more" && visible(sc, opts));
   return {
-    everyone: items.filter((sc) => !ADMIN_ONLY.includes(sc)),
-    organizers: items.filter((sc) => ADMIN_ONLY.includes(sc)),
+    everyone: items.filter((sc) => !ORGANIZER_SCREENS.includes(sc)),
+    organizers: items.filter((sc) => ORGANIZER_SCREENS.includes(sc)),
   };
 }
 

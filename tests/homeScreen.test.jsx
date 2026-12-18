@@ -99,11 +99,12 @@ describe("navigation pieces", () => {
     expect(t).toBe("Season This week POTY Playoffs");
   });
 
-  it("keeps organizer tools out of a player's More menu", () => {
+  it("shows a locked phone the way to unlock admin, and nothing else for organizers", () => {
     const player = renderToStaticMarkup(<MoreMenu onGo={noop} isAdmin={false} />);
     const admin = renderToStaticMarkup(<MoreMenu onGo={noop} isAdmin />);
-    expect(player).not.toMatch(/Manage Players|Build Schedule|Organizers/);
-    expect(admin).toMatch(/Organizers/);
+    expect(player).toMatch(/Unlock admin/);
+    expect(player).not.toMatch(/Manage Players|Build Schedule|Verify/);
+    expect(admin).toMatch(/>Admin</);
     expect(admin).toMatch(/Manage Players/);
   });
 });

@@ -83,10 +83,12 @@ export function SectionTabs({ screen, onGo, isAdmin, recapEnabled }) {
 // More: a plain list, with organizer tools in their own group for admins.
 export function MoreMenu({ onGo, isAdmin, recapEnabled, footer = null }) {
   const { everyone, organizers } = moreMenu({ isAdmin, recapEnabled });
+  // Locked, the Admin row says what it does: it's where admin gets unlocked.
+  const label = (t) => (t === "admin" && !isAdmin ? "Unlock admin" : LABELS[t]);
   const row = (t) => (
     <button key={t} onClick={() => onGo(t)}
       style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", padding: "15px 16px", minHeight: "52px", border: "none", borderTop: `1px solid ${GOLD}1f`, background: "#fff", fontFamily: FB, fontSize: "16px", color: CREAM, cursor: "pointer", textAlign: "left" }}>
-      {LABELS[t]}<span aria-hidden="true" style={{ color: M }}>›</span>
+      {label(t)}<span aria-hidden="true" style={{ color: M }}>›</span>
     </button>
   );
   const group = (title, items) => items.length > 0 && (
