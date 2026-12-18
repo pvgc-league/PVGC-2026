@@ -164,6 +164,25 @@ function isNewMember(tid, pi) {
   return ACTIVE.isNewMember(tid, pi);
 }
 
+// The holes a season was played on, and its roster — for adding hole stats
+// up across seasons. A past season uses its own constants file.
+function seasonCourse(year) {
+  const S = SEASONS[year];
+  return S ? { par: S.PAR, si: S.SI } : null;
+}
+function seasonTeams(year) {
+  return SEASONS[year]?.TEAMS || {};
+}
+// Earlier, finished seasons played on the same nine holes as this one.
+// Drafts are left out: their only scores are test entries.
+function pastSeasonsSameCourse(year = SEASON_YEAR) {
+  const here = seasonCourse(year);
+  return ALL_SEASONS.filter((y) => y < year && !isDraftSeason(y)).filter((y) => {
+    const c = seasonCourse(y);
+    return here && c && JSON.stringify(c.par) === JSON.stringify(here.par) && JSON.stringify(c.si) === JSON.stringify(here.si);
+  });
+}
+
 // Opening day of a season, for the off-season countdown on the home screen.
 // Drafts are flagged so the home screen can say the schedule isn't final.
 function seasonOpener(year) {
@@ -201,4 +220,7 @@ export {
   setSeasonYear,
   isNewMember,
   seasonOpener,
+  seasonCourse,
+  seasonTeams,
+  pastSeasonsSameCourse,
 };

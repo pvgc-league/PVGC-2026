@@ -1,6 +1,8 @@
-import React, { useMemo, useState } from "react";
-import { PAR, SI, RAINOUT_SUB, TEAMS, ALL_PLAYERS } from "../constants/league";
-import { stabPts, hcpStr, slotHcp } from "../lib/leagueLogic";
+import React, { useEffect, useMemo, useState } from "react";
+import { PAR, SI, TEAMS, ALL_PLAYERS, SEASON_YEAR, pastSeasonsSameCourse, seasonTeams } from "../constants/league";
+import { computeHoleStats, combineHoleStats, slotsForName, weeksPlayed as countWeeks } from "../lib/holeStats";
+import { normalizeMatch } from "../lib/persistence";
+import { fetchSeasonScores } from "../firebase/client";
 import { G, GO, R, M, CREAM, GOLD, CARD2, FB, FD } from "../constants/theme";
 
 const DIST = [
@@ -12,73 +14,47 @@ const DIST = [
   { key: "triple", color: "#8a1010", label: "Triple+" },
 ];
 
-function normS(s) {
-  if (!s) return [[], []];
-  if (Array.isArray(s)) return s;
-  return [s.p0 || [], s.p1 || []];
-}
-
-function computeStats(results, handicaps, filterTid, filterPi) {
-  const holes = Array.from({ length: 9 }, () => ({
-    eagle: 0, birdie: 0, par: 0, bogey: 0, double: 0, triple: 0,
-    grossSum: 0, ptsSum: 0, n: 0,
-  }));
-
-  for (const weekRecs of Object.values(results || {})) {
-    for (const [mk, rec] of Object.entries(weekRecs || {})) {
-      if (!rec) continue;
-      const parts = mk.split("-");
-      const tlow = parseInt(parts[1]), thigh = parseInt(parts[2]);
-
-      [[tlow, normS(rec.t1scores), rec.t1types],
-       [thigh, normS(rec.t2scores), rec.t2types]].forEach(([tid, scores, types]) => {
-        for (let pi = 0; pi < 2; pi++) {
-          if (filterTid != null && (tid !== filterTid || pi !== filterPi)) continue;
-          const type = (types || [])[pi] || "normal";
-          if (type !== "normal") continue;
-          // a subbed slot is the sub's round, not the roster player's — skip it when filtering by that player
-          if (filterTid != null && rec.subs && rec.subs[`${tid}-${pi}`]) continue;
-          const hcp = slotHcp(rec, tid, pi, handicaps);
-          const gr = scores[pi] || [];
-
-          for (let hi = 0; hi < 9; hi++) {
-            let g = gr[hi] || 0;
-            if (!g && rec.rainout && RAINOUT_SUB?.[hi] != null) g = gr[RAINOUT_SUB[hi]] || 0;
-            if (!g) continue;
-            const pts = stabPts(g, PAR[hi], hcpStr(hcp, SI[hi])) || 0;
-            const diff = g - PAR[hi];
-            holes[hi].grossSum += g;
-            holes[hi].ptsSum += pts;
-            holes[hi].n++;
-            if (diff <= -2)     holes[hi].eagle++;
-            else if (diff ===  -1) holes[hi].birdie++;
-            else if (diff ===   0) holes[hi].par++;
-            else if (diff ===   1) holes[hi].bogey++;
-            else if (diff ===   2) holes[hi].double++;
-            else                   holes[hi].triple++;
-          }
-        }
-      });
-    }
-  }
-
-  return holes.map((h, hi) => ({
-    ...h,
-    hi,
-    avgGross: h.n ? Math.round(h.grossSum / h.n * 10) / 10 : null,
-    avgPts:   h.n ? Math.round(h.ptsSum   / h.n * 10) / 10 : null,
-  }));
-}
-
-export default function StatsScreen({ league }) {
+// `pastSeasons` can be handed in ([{ year, results, handicaps, cancelledWeeks }]);
+// otherwise earlier seasons on the same course are read once, when needed.
+export default function StatsScreen({ league, seasonYear = SEASON_YEAR, pastSeasons: pastProp = null }) {
   const [selKey, setSelKey] = useState("");   // "" = all, "tid-pi" = player
-
   const sel = selKey ? { tid: parseInt(selKey.split("-")[0]), pi: parseInt(selKey.split("-")[1]) } : null;
+  const selName = sel ? (sel.pi === 0 ? TEAMS[sel.tid]?.p1 : TEAMS[sel.tid]?.p2) : null;
 
-  const stats = useMemo(
-    () => computeStats(league.results, league.handicaps, sel?.tid, sel?.pi),
-    [league.results, league.handicaps, selKey]
-  );
+  // This season, or every season on the same nine holes. Opens on all seasons,
+  // so the tab is full from week 1; each phone remembers the choice.
+  const pastYears = useMemo(() => pastSeasonsSameCourse(seasonYear), [seasonYear]);
+  const [scope, setScope] = useState(() => {
+    try { return localStorage.getItem("pvgc_stats_scope") === "season" ? "season" : "all"; } catch { return "all"; }
+  });
+  const chooseScope = (v) => { setScope(v); try { localStorage.setItem("pvgc_stats_scope", v); } catch { /* ignore */ } };
+  const allSeasons = scope === "all" && pastYears.length > 0;
+
+  const [past, setPast] = useState(pastProp);
+  const [pastState, setPastState] = useState(pastProp ? "ready" : "idle"); // idle | loading | ready | failed
+  useEffect(() => {
+    if (!allSeasons || pastProp || pastState !== "idle") return;
+    let live = true;
+    setPastState("loading");
+    Promise.all(pastYears.map((y) => fetchSeasonScores(y, normalizeMatch).then((d) => ({ year: y, ...d }))))
+      .then((list) => { if (live) { setPast(list); setPastState("ready"); } })
+      .catch(() => { if (live) setPastState("failed"); });
+    return () => { live = false; };
+  }, [allSeasons, pastProp, pastState, pastYears]);
+  const usingPast = allSeasons && pastState === "ready" && past?.length > 0;
+
+  const stats = useMemo(() => {
+    const current = computeHoleStats(league.results, league.handicaps, { slots: sel ? [sel] : null });
+    if (!usingPast) return current;
+    // A player is matched by name in earlier seasons — team pairings change.
+    const earlier = past.map((p) => {
+      const slots = selName ? slotsForName(seasonTeams(p.year), selName) : null;
+      if (selName && !slots.length) return null;
+      return computeHoleStats(p.results, p.handicaps, { slots });
+    }).filter(Boolean);
+    return combineHoleStats([current, ...earlier]);
+  }, [league.results, league.handicaps, selKey, usingPast, past, selName]);
+  const yearsShown = usingPast ? [...past.map((p) => p.year), seasonYear].sort((a, b) => a - b) : [seasonYear];
 
   const hasData = stats.some(h => h.n > 0);
   const rounds  = stats[0]?.n ?? 0;
@@ -89,12 +65,8 @@ export default function StatsScreen({ league }) {
 
   // Weeks actually played: has scored records AND not a cancelled/rained-out week
   // (cancelled weeks can still carry a leftover record, which shouldn't count).
-  const cancelledSet = new Set(
-    [...(league.cancelledWeeks instanceof Set ? league.cancelledWeeks : (league.cancelledWeeks || []))].map(Number)
-  );
-  const weeksPlayed = Object.keys(league.results || {}).filter(
-    w => !cancelledSet.has(Number(w)) && Object.keys(league.results[w] || {}).length > 0
-  ).length;
+  const weeksPlayed = countWeeks(league.results, league.cancelledWeeks)
+    + (usingPast ? past.reduce((t, p) => t + countWeeks(p.results, p.cancelledWeeks), 0) : 0);
 
   // Quick-fact summaries
   const facts = useMemo(() => {
@@ -115,9 +87,31 @@ export default function StatsScreen({ league }) {
       <div style={{ fontFamily: FD, fontSize: "28px", fontWeight: 600, color: CREAM, marginBottom: "4px" }}>
         Hole Stats
       </div>
-      <div style={{ color: M, fontSize: "14px", marginBottom: "18px" }}>
+      <div style={{ color: M, fontSize: "14px", marginBottom: "14px" }}>
         Scoring distribution &amp; averages by hole · every scored round, incl. the Knockdown
       </div>
+
+      {pastYears.length > 0 && (
+        <div style={{ marginBottom: "16px" }}>
+          <div role="tablist" aria-label="Which seasons" style={{ display: "inline-flex", background: "rgba(26,107,58,0.08)", borderRadius: "10px", padding: "3px" }}>
+            {[["season", "This season"], ["all", "All seasons"]].map(([v, label]) => (
+              <button key={v} role="tab" aria-selected={scope === v} onClick={() => chooseScope(v)}
+                style={{
+                  border: "none", borderRadius: "8px", padding: "8px 14px", cursor: "pointer", fontFamily: FB,
+                  fontSize: "14px", fontWeight: scope === v ? 700 : 600,
+                  background: scope === v ? "#fff" : "transparent", color: scope === v ? G : M,
+                  boxShadow: scope === v ? "0 1px 3px rgba(0,0,0,.08)" : "none",
+                }}>{label}</button>
+            ))}
+          </div>
+          <div style={{ fontSize: "13px", color: M, marginTop: "6px" }}>
+            {scope === "season" ? `${seasonYear} only`
+              : pastState === "loading" ? `Loading ${pastYears.join(", ")}…`
+              : pastState === "failed" ? `Couldn't load ${pastYears.join(", ")} — showing ${seasonYear} only`
+              : `${yearsShown[0]}–${yearsShown[yearsShown.length - 1]} · same nine holes`}
+          </div>
+        </div>
+      )}
 
       {/* Player filter */}
       <div style={{ marginBottom: "18px" }}>
