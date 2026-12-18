@@ -1,5 +1,6 @@
 import { G, GO, R, M, CREAM, GOLD, FD, FB } from "../constants/theme";
 import { nextMatch, standingOf, lastResult, countdown, shortDate, ordinal, latestChampion, daysUntil } from "../lib/myWeek";
+import { Partners } from "./ui";
 
 // What a player opens the app for: their match, one tap to score it, and how
 // their team is doing. In the off-season it counts down to opening day.
@@ -39,7 +40,7 @@ export default function HomeScreen({
           </div>
           {/* Shrinks a little on narrow screens so a long pairing stays on one line. */}
           <div style={{ fontSize: "clamp(17px, 5.6vw, 22px)", fontWeight: 700, color: CREAM, lineHeight: 1.2, margin: "8px 0 2px" }}>vs {opp?.name}</div>
-          <div style={{ fontSize: "15px", color: M }}>{opp?.p1} &amp; {opp?.p2}</div>
+          <div style={{ fontSize: "15px", color: M }}><Partners p1={opp?.p1} p2={opp?.p2} sep="&" /></div>
           <div style={{ display: "flex", gap: "22px", margin: "14px 0", flexWrap: "wrap" }}>
             {match.teeTime && <Stat label="Tee time" value={match.teeTime.replace(/\s?[AP]M$/i, "")} />}
             {myHcps.map((p) => <Stat key={p.name} label={p.name.split(" ")[0]} value={Number.isFinite(p.hcp) ? p.hcp : "–"} />)}
@@ -126,7 +127,7 @@ function TeamPicker({ teams, onPick }) {
             <span style={{ fontSize: "13px", fontWeight: 700, color: GOLD, width: "24px" }}>{id}</span>
             <span style={{ flex: 1 }}>
               <span style={{ display: "block", fontSize: "16px", fontWeight: 700, color: CREAM }}>{teams[id].name}</span>
-              <span style={{ display: "block", fontSize: "13px", color: M }}>{teams[id].p1} &amp; {teams[id].p2}</span>
+              <span style={{ display: "block", fontSize: "13px", color: M }}><Partners p1={teams[id].p1} p2={teams[id].p2} sep="&" /></span>
             </span>
           </button>
         ))}

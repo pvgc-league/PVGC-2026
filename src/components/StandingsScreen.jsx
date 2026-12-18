@@ -1,5 +1,6 @@
 import { TEAMS } from "../constants/league";
 import { G, GO, M, CREAM, GOLD, CARD, CARD2, FB, FD } from "../constants/theme";
+import { Partners } from "./ui";
 
 export default function StandingsScreen({ teamStandings, weeklyTeamPts, movement, movementThroughWeek }) {
   const pts = weeklyTeamPts || {};
@@ -109,7 +110,7 @@ export default function StandingsScreen({ teamStandings, weeklyTeamPts, movement
                           {TEAMS[s.id]?.name || `Team ${s.id}`}
                         </div>
                         <div style={{ fontSize: "10px", color: M, marginTop: "1px" }}>
-                          {TEAMS[s.id]?.p1} · {TEAMS[s.id]?.p2}
+                          <Partners p1={TEAMS[s.id]?.p1} p2={TEAMS[s.id]?.p2} />
                         </div>
                       </td>
                       {weeksWithData.map(w => {

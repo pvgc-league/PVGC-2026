@@ -7,6 +7,7 @@ import { exportStandings, exportHandicaps, exportScores } from "../lib/exportUti
 import { matchKey, getOpponent, buildWeekRecap, stabPts, hcpStr } from "../lib/leagueLogic";
 import { Tag } from "./ui";
 import BudgetScreen from "./BudgetScreen";
+import { Partners } from "./ui";
 
 function AccordionSection({ id, open, onToggle, title, icon, badge, hint, danger, children }) {
   const accent = danger ? R : GOLD;
@@ -1466,7 +1467,7 @@ export default function AdminScreen({ league, knockdownPairs, qfPairs, sfPairs, 
                       <td style={{ padding: "8px", fontWeight: 700, color: rc, fontSize: "12px" }}>{rank}</td>
                       <td style={{ padding: "8px" }}>
                         <div style={{ fontSize: "13px", color: inPlayoffs ? CREAM : M }}>{TEAMS[s.id]?.name}</div>
-                        <div style={{ fontSize: "10px", color: M }}>{TEAMS[s.id]?.p1} · {TEAMS[s.id]?.p2}</div>
+                        <div style={{ fontSize: "10px", color: M }}><Partners p1={TEAMS[s.id]?.p1} p2={TEAMS[s.id]?.p2} /></div>
                       </td>
                       <td style={{ padding: "8px", textAlign: "center", color: G, fontWeight: 600 }}>{s.wins}</td>
                       <td style={{ padding: "8px", textAlign: "center", color: R }}>{s.losses}</td>

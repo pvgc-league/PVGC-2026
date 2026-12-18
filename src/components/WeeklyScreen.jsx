@@ -2,6 +2,7 @@ import { useState } from "react";
 import { TEAMS, SCHEDULE_RAW, SCHEDULE } from "../constants/league";
 import { isWeekFullyConfirmed, isMatchComplete, matchKey } from "../lib/leagueLogic";
 import { G, GO, R, M, CREAM, GOLD, CARD2, FD, FB } from "../constants/theme";
+import { Partners } from "./ui";
 
 const AMBER = "#e6a817";
 
@@ -127,14 +128,16 @@ export default function WeeklyScreen({ weeklyTeamPts, results, cancelledWeeks, s
 
           {/* Header */}
           <div style={{
-            display: "grid", gridTemplateColumns: "32px 1fr 42px 56px 64px",
+            display: "grid", gridTemplateColumns: "24px minmax(0, 1fr) auto", columnGap: "8px",
             padding: "7px 14px", borderBottom: `1px solid ${GOLD}22`,
             background: "rgba(26,61,36,0.05)"
           }}>
-            {["#", "Team", "Thru", "Bonus", "Pts"].map((h, i) => (
+            {/* Thru and bonus sit under each team's points rather than in
+                columns of their own, so team names keep the width they need. */}
+            {["#", "Team", "Pts · thru · bonus"].map((h, i) => (
               <div key={i} style={{
-                fontSize: "11px", color: M, letterSpacing: "0.08em", textTransform: "uppercase",
-                textAlign: i >= 2 ? "center" : "left"
+                fontSize: "11px", color: M, letterSpacing: "0.06em", textTransform: "uppercase",
+                textAlign: i === 2 ? "right" : "left"
               }}>{h}</div>
             ))}
           </div>
@@ -148,7 +151,7 @@ export default function WeeklyScreen({ weeklyTeamPts, results, cancelledWeeks, s
             const thruColor = thruHole === 9 ? G : thruHole ? GOLD : M + "66";
             return (
               <div key={e.tid} style={{
-                display: "grid", gridTemplateColumns: "32px 1fr 42px 56px 64px",
+                display: "grid", gridTemplateColumns: "24px minmax(0, 1fr) auto", columnGap: "8px",
                 padding: "11px 14px",
                 borderBottom: idx < weekEntries.length - 1 ? `1px solid ${GOLD}11` : "none",
                 background: rank === 1 && !isCancelled ? GOLD + "08" : "transparent",
@@ -160,22 +163,23 @@ export default function WeeklyScreen({ weeklyTeamPts, results, cancelledWeeks, s
                     {TEAMS[e.tid]?.name}
                   </div>
                   <div style={{ fontSize: "11px", color: M, marginTop: "1px" }}>
-                    {TEAMS[e.tid]?.p1} · {TEAMS[e.tid]?.p2}
+                    <Partners p1={TEAMS[e.tid]?.p1} p2={TEAMS[e.tid]?.p2} />
                   </div>
                 </div>
-                <div style={{ textAlign: "center", fontSize: "13px", fontWeight: 700, color: isCancelled ? M + "66" : thruColor }}>
-                  {isCancelled ? "—" : thruLabel}
+                <div style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                  <div style={{
+                    fontSize: "18px", fontWeight: 700, lineHeight: 1.1,
+                    color: isCancelled ? M : rank === 1 ? GOLD : rank <= 3 ? G : CREAM
+                  }}>{isCancelled ? "0" : e.stab}</div>
+                  <div style={{ fontSize: "12px", fontWeight: 700, marginTop: "2px" }}>
+                    <span style={{ color: isCancelled ? M + "66" : thruColor }} title="Thru">{isCancelled ? "—" : thruLabel}</span>
+                    <span style={{ color: M }}> · </span>
+                    <span style={{ color: isCancelled || !bonusReady ? M : bonusConfirmed ? G : AMBER }}
+                      title={isCancelled ? "" : !bonusReady ? "Bonus not yet available — every match in the week must be complete" : bonusConfirmed ? "Bonus confirmed" : "Bonus estimated — not all teams have confirmed yet"}>
+                      {isCancelled || !bonusReady ? "—" : `+${bonusConfirmed ? "" : "~"}${e.bonusPts ?? 0}`}
+                    </span>
+                  </div>
                 </div>
-                <div style={{
-                  textAlign: "center", fontSize: "13px", fontWeight: 700,
-                  color: isCancelled || !bonusReady ? M : bonusConfirmed ? G : AMBER
-                }} title={isCancelled ? "" : !bonusReady ? "Not yet available — every match in the week must be complete" : bonusConfirmed ? "Confirmed" : "Estimated — not all teams have confirmed yet"}>
-                  {isCancelled || !bonusReady ? "—" : `${bonusConfirmed ? "" : "~"}${e.bonusPts ?? 0}`}
-                </div>
-                <div style={{
-                  textAlign: "center", fontSize: "18px", fontWeight: 700,
-                  color: isCancelled ? M : rank === 1 ? GOLD : rank <= 3 ? G : CREAM
-                }}>{isCancelled ? "0" : e.stab}</div>
               </div>
             );
           })}

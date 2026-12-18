@@ -37,4 +37,10 @@ const NavBtn=({children,active,onClick})=>(
 );
 
 
-export { Tag, PtsBadge, ScoreInput, NavBtn };
+// A team's two players on one line. Each full name stays together, so a narrow
+// screen breaks the line between the players — never "Scott / MacKenzie".
+const Partners=({p1,p2,sep="·"})=>(
+  <><span style={{whiteSpace:"nowrap"}}>{p1}</span> {sep} <span style={{whiteSpace:"nowrap"}}>{p2}</span></>
+);
+
+export { Tag, PtsBadge, ScoreInput, NavBtn, Partners };
