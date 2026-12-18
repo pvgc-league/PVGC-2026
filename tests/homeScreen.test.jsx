@@ -11,7 +11,7 @@ import { CHAMPIONS } from "../src/constants/champions.js";
 
 const archive = JSON.parse(fs.readFileSync(path.join(process.cwd(), "archives/league-2026.json"), "utf8"));
 const results = {};
-for (const [id, doc] of Object.entries(archive.weekScores)) { const [w, mk] = id.split("_"); (results[w] ||= {})[mk] = doc; }
+for (const [id, doc] of Object.entries(archive.weekScores)) { const [w, mk] = id.split("_"); (results[w] ||= {})[mk] = normalizeMatch(doc); }
 const league = { ...archive.league, results, cancelledWeeks: new Set((archive.league.cancelledWeeks || []).map(Number)) };
 const { teamStats } = calcLeagueStats(results, league.handicaps, league.cancelledWeeks, PLAYOFF_START_WEEK, SCHEDULE, undefined, undefined, league.loHiOverrides);
 const teamStandings = rankStandings(teamStats, { results, handicaps: league.handicaps, seedOverrides: league.seedOverrides });
@@ -110,6 +110,7 @@ describe("navigation pieces", () => {
 });
 
 import { shouldShowInstallTip } from "../src/components/HomeScreen.jsx";
+import { normalizeMatch } from "../src/lib/persistence.js";
 
 describe("Add to Home Screen tip", () => {
   const store = (v = null) => ({ getItem: () => v });

@@ -1080,6 +1080,7 @@ const [seasonYear] = useState(SEASON_YEAR);
             }}
             currentUserTid={currentUserTid}
             isAdmin={isAdmin}
+            weeklyTeamPts={weeklyTeamPts}
             confirmMatch={confirmMatch}
             unlockMatch={unlockMatch}
           />

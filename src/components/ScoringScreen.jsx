@@ -4,6 +4,7 @@ import { BG, CARD, CARD2, CREAM, FB, FD, G, GO, GOLD, M, R } from "../constants/
 import { fmtDate } from "../lib/format";
 import { Tag, PtsBadge } from "./ui";
 import { useState, useEffect, useRef } from "react";
+import FieldTicker from "./FieldTicker";
 
 const LOST_BALL_SECS = 180;
 
@@ -193,7 +194,17 @@ function ScoringScreen({
   unlockMatch,
   currentUserTid,
   isAdmin,
+  weeklyTeamPts,
 }) {
+  // The field strip under the scores in play mode. Each phone remembers its
+  // own setting; on unless turned off.
+  const [showField, setShowField] = useState(() => {
+    try { return localStorage.getItem("pvgc_show_field") !== "0"; } catch { return true; }
+  });
+  const toggleField = () => setShowField((v) => {
+    try { localStorage.setItem("pvgc_show_field", v ? "0" : "1"); } catch { /* ignore */ }
+    return !v;
+  });
   const isReadOnly = (league.readOnlyWeeks || []).includes(selWeek);
   const isCancelled = cancelledWeeks?.has(selWeek);
   const [tlow, thigh] = t1id && t2id ? (t1id<t2id?[t1id,t2id]:[t2id,t1id]) : [0,0];
@@ -397,6 +408,13 @@ td,th{border:1px solid #999;text-align:center;vertical-align:middle}
         <div style={{ flex: 1, fontWeight: 700, fontSize: "13px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           Wk {selWeek} · {TEAMS[selTeam]?.name}
         </div>
+        <button role="switch" aria-checked={showField} onClick={toggleField} title="Show where the other teams stand"
+          style={{ display: "flex", alignItems: "center", gap: "6px", background: "transparent", border: "none", color: "#cfe3d4", fontFamily: FB, fontSize: "12px", fontWeight: 600, cursor: "pointer", padding: "2px 4px" }}>
+          Field
+          <span aria-hidden="true" style={{ width: "32px", height: "19px", borderRadius: "999px", background: showField ? "#4caf72" : "rgba(255,255,255,0.25)", position: "relative", transition: "background .15s" }}>
+            <span style={{ position: "absolute", top: "2px", left: showField ? "15px" : "2px", width: "15px", height: "15px", borderRadius: "50%", background: "#fff", transition: "left .15s" }} />
+          </span>
+        </button>
         <button onClick={() => setPlayMode(false)}
           style={{ background: "rgba(255,255,255,0.16)", border: "none", color: "#fff", borderRadius: "6px", padding: "5px 9px", fontSize: "11px", fontWeight: 700, cursor: "pointer", fontFamily: FB }}>
           Exit
@@ -951,6 +969,12 @@ td,th{border:1px solid #999;text-align:center;vertical-align:middle}
                 );
               })}
             </div>
+          )}
+
+          {/* Where the other teams stand, under the scores (play mode, Field on). */}
+          {playMode && showField && (
+            <FieldTicker week={selWeek} myTid={selTeam} weeklyTeamPts={weeklyTeamPts}
+              results={league.results} schedule={SCHEDULE} teams={TEAMS} />
           )}
 
           {/* Gross / Net / Stab summary strip */}

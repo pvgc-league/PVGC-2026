@@ -4,6 +4,7 @@ import path from "path";
 import { SCHEDULE, getTeeTimes, TEAMS, PLAYOFF_START_WEEK } from "../src/constants/league.js";
 import { calcLeagueStats, rankStandings, calcWeeklyTeamPts } from "../src/lib/leagueLogic.js";
 import { CHAMPIONS } from "../src/constants/champions.js";
+import { normalizeMatch } from "../src/lib/persistence.js";
 import {
   isoDay, daysUntil, countdown, shortDate, nextMatch, standingOf, lastResult, ordinal, latestChampion,
 } from "../src/lib/myWeek.js";
@@ -13,7 +14,7 @@ const archive = JSON.parse(fs.readFileSync(path.join(process.cwd(), "archives/le
 const results = {};
 for (const [id, doc] of Object.entries(archive.weekScores)) {
   const [w, mk] = id.split("_");
-  (results[w] ||= {})[mk] = doc;
+  (results[w] ||= {})[mk] = normalizeMatch(doc);
 }
 const league = { ...archive.league, results, cancelledWeeks: new Set((archive.league.cancelledWeeks || []).map(Number)) };
 const { teamStats } = calcLeagueStats(league.results, league.handicaps, league.cancelledWeeks, PLAYOFF_START_WEEK, SCHEDULE, undefined, undefined, league.loHiOverrides);

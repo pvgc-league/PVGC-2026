@@ -3,6 +3,7 @@ import { TEAMS, SCHEDULE_RAW, SCHEDULE } from "../constants/league";
 import { isWeekFullyConfirmed, isMatchComplete, matchKey } from "../lib/leagueLogic";
 import { G, GO, R, M, CREAM, GOLD, CARD2, FD, FB } from "../constants/theme";
 import { Partners } from "./ui";
+import { thruHole } from "../lib/fieldTicker";
 
 const AMBER = "#e6a817";
 
@@ -12,33 +13,9 @@ const regularWeeks = () => SCHEDULE_RAW
   .filter(([w]) => w <= 18)
   .map(([w, date]) => ({ week: w, date }));
 
-// Find the highest hole (1-based) that has any score entered for a team in a match
-function getThruHole(results, week, tid, schedule) {
-  const weekInfo = (schedule || SCHEDULE)[week];
-  if (!weekInfo) return null;
-  const pair = (weekInfo.pairs || []).find(p => Array.isArray(p) && p.includes(tid));
-  if (!pair) return null;
-  const [ta, tb] = pair;
-  const [tlow, thigh] = ta < tb ? [ta, tb] : [tb, ta];
-  const mk = `${week}-${tlow}-${thigh}`;
-  const rec = results?.[week]?.[mk];
-  if (!rec) return null;
-
-  const isThisTlow = tid === tlow;
-  const scores = isThisTlow ? rec.t1scores : rec.t2scores;
-  if (!scores) return null;
-
-  // Normalize: array-of-arrays or {p0, p1}
-  const arr = Array.isArray(scores) ? scores : [scores.p0 || [], scores.p1 || []];
-  let maxHole = -1;
-  for (const playerScores of arr) {
-    if (!Array.isArray(playerScores)) continue;
-    for (let h = 8; h >= 0; h--) {
-      if ((playerScores[h] || 0) > 0) { maxHole = Math.max(maxHole, h); break; }
-    }
-  }
-  return maxHole >= 0 ? maxHole + 1 : null; // 1-based hole number
-}
+// Holes played comes from the shared field logic, so this tab and the strip
+// under the scores in play mode always agree.
+const getThruHole = thruHole;
 
 export default function WeeklyScreen({ weeklyTeamPts, results, cancelledWeeks, schedule }) {
   const pts = weeklyTeamPts || {};
