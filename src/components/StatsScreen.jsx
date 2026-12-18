@@ -14,6 +14,17 @@ const DIST = [
   { key: "triple", color: "#8a1010", label: "Triple+" },
 ];
 
+const pastCache = new Map();   // year → Promise of that season's scores
+export function loadPastSeasons(years, fetch = (y) => fetchSeasonScores(y, normalizeMatch)) {
+  return Promise.all(years.map((y) => {
+    if (!pastCache.has(y)) {
+      pastCache.set(y, fetch(y).then((d) => ({ year: y, ...d })).catch((e) => { pastCache.delete(y); throw e; }));
+    }
+    return pastCache.get(y);
+  }));
+}
+export function clearPastSeasons() { pastCache.clear(); }
+
 // `pastSeasons` can be handed in ([{ year, results, handicaps, cancelledWeeks }]);
 // otherwise earlier seasons on the same course are read once, when needed.
 export default function StatsScreen({ league, seasonYear = SEASON_YEAR, pastSeasons: pastProp = null }) {
@@ -30,17 +41,21 @@ export default function StatsScreen({ league, seasonYear = SEASON_YEAR, pastSeas
   const chooseScope = (v) => { setScope(v); try { localStorage.setItem("pvgc_stats_scope", v); } catch { /* ignore */ } };
   const allSeasons = scope === "all" && pastYears.length > 0;
 
-  const [past, setPast] = useState(pastProp);
-  const [pastState, setPastState] = useState(pastProp ? "ready" : "idle"); // idle | loading | ready | failed
+  // Earlier seasons are read once per visit and kept. The request is never
+  // cancelled by its own "loading" state — only by leaving the screen.
+  const [loaded, setLoaded] = useState(null);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
-    if (!allSeasons || pastProp || pastState !== "idle") return;
+    if (!allSeasons || pastProp) return;
     let live = true;
-    setPastState("loading");
-    Promise.all(pastYears.map((y) => fetchSeasonScores(y, normalizeMatch).then((d) => ({ year: y, ...d }))))
-      .then((list) => { if (live) { setPast(list); setPastState("ready"); } })
-      .catch(() => { if (live) setPastState("failed"); });
+    setFailed(false);
+    loadPastSeasons(pastYears)
+      .then((list) => { if (live) setLoaded(list); })
+      .catch(() => { if (live) setFailed(true); });
     return () => { live = false; };
-  }, [allSeasons, pastProp, pastState, pastYears]);
+  }, [allSeasons, pastProp, pastYears]);
+  const past = pastProp || loaded;
+  const pastState = past ? "ready" : failed ? "failed" : "loading";
   const usingPast = allSeasons && pastState === "ready" && past?.length > 0;
 
   const stats = useMemo(() => {
