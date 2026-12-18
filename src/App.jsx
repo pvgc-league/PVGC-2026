@@ -871,7 +871,8 @@ const [seasonYear] = useState(SEASON_YEAR);
   };
 
   // ── Getting around ──────────────────────────────────────────────────────
-  const fullScreen = isFullScreen(screen, { playMode });
+  const [liveTv, setLiveTv] = useState(false);
+  const fullScreen = isFullScreen(screen, { playMode, liveTv });
   function go(next) {
     if (next === "players") setSelPlayer(null);
     setScreen(next);
@@ -1151,6 +1152,8 @@ const [seasonYear] = useState(SEASON_YEAR);
           qfSeeds={qfSeeds}
           playoffSeeds={playoffSeeds}
           onExit={()=>setScreen(prevScreenRef.current||"schedule")}
+          embedded
+          onTvChange={setLiveTv}
         />
       )}
 

@@ -95,10 +95,14 @@ describe("moving around", () => {
     expect(sectionTabs("more", { isAdmin: true })).toEqual([]);
   });
 
-  it("fills the screen on Live and in play mode, as before", () => {
-    expect(isFullScreen("live")).toBe(true);
+  it("fills the screen only in play mode and Live's TV mode", () => {
     expect(isFullScreen("scoring", { playMode: true })).toBe(true);
+    expect(isFullScreen("live", { liveTv: true })).toBe(true);
     expect(isFullScreen("scoring")).toBe(false);
     expect(isFullScreen("home")).toBe(false);
+  });
+
+  it("keeps the bars on the Live board, so it's easy to leave", () => {
+    expect(isFullScreen("live")).toBe(false);
   });
 });

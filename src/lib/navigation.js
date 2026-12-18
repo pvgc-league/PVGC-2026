@@ -65,7 +65,11 @@ export function moreMenu(opts = {}) {
   };
 }
 
-/** Screens that fill the whole phone: no top bar, no bottom bar. */
-export function isFullScreen(screen, { playMode = false } = {}) {
-  return screen === "live" || (screen === "scoring" && playMode);
+/**
+ * Screens that fill the whole phone: no top bar, no bottom bar. Only play mode
+ * on the course and the Live board's TV mode — the Live board itself keeps the
+ * bars, because without them it was awkward to get back out of.
+ */
+export function isFullScreen(screen, { playMode = false, liveTv = false } = {}) {
+  return (screen === "live" && liveTv) || (screen === "scoring" && playMode);
 }

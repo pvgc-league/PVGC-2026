@@ -30,7 +30,7 @@ function teamHolePts(rec, tIdx, tid, hi, H) {
 const cumTeam = (rec, tIdx, tid, upto, H) => { let s = 0; for (let h = 0; h < upto; h++) s += teamHolePts(rec, tIdx, tid, h, H); return s; };
 const grossOf = (ps) => (Array.isArray(ps) ? ps.reduce((s, v) => s + (v || 0), 0) : 0);
 
-export default function LiveScreen({ league, schedule = SCHEDULE, qfSeeds = [], playoffSeeds = [], onExit }) {
+export default function LiveScreen({ league, schedule = SCHEDULE, qfSeeds = [], playoffSeeds = [], onExit, embedded = false, onTvChange }) {
   const H = league.handicaps || {};
   const results = league.results || {};
   const seedOf = (tid) => (qfSeeds.indexOf(tid) + 1) || (playoffSeeds.indexOf(tid) + 1) || 0;
@@ -38,6 +38,10 @@ export default function LiveScreen({ league, schedule = SCHEDULE, qfSeeds = [], 
   const [dark, setDark] = useState(() => { try { return localStorage.getItem("pvgcLiveTheme") === "dark"; } catch (e) { return false; } });
   const toggleTheme = () => setDark(d => { const nd = !d; try { localStorage.setItem("pvgcLiveTheme", nd ? "dark" : "light"); } catch (e) {} return nd; });
   const [tv, setTv] = useState(false);
+  // Inside the app the board sits under the app's own bars; TV mode is the one
+  // time it fills the screen, so the app is told when that changes.
+  useEffect(() => { onTvChange?.(tv); }, [tv]);
+  useEffect(() => () => onTvChange?.(false), []);
   const [open, setOpen] = useState({});
   const [selWeek, setSelWeek] = useState(null);
 
@@ -183,12 +187,12 @@ export default function LiveScreen({ league, schedule = SCHEDULE, qfSeeds = [], 
   const labelFor = (m) => activeWeek === 21 ? (m.i === 0 ? "Championship" : "3rd Place") : `#${m.teams[0].seed} seed vs #${m.teams[1].seed} seed`;
 
   return (
-    <div className={"pvgc-live" + (dark ? " dark" : "") + (tv ? " tv" : "")}>
+    <div className={"pvgc-live" + (dark ? " dark" : "") + (tv ? " tv" : "") + (embedded && !tv ? " embedded" : "")}>
       <style>{CSS}</style>
 
       <div className="mast">
         <div className="mast-in">
-          {onExit && <button className="backbtn" onClick={onExit}>‹ Menu</button>}
+          {onExit && !(embedded && !tv) && <button className="backbtn" onClick={tv ? () => setTv(false) : onExit}>‹ {tv ? "Exit TV" : "Menu"}</button>}
           <div className="live"><span className={"dot" + (showLive ? "" : " off")}></span><b>{showLive ? "LIVE" : "BOARD"}</b></div>
           <div className="mtitle">
             <h1>PVGC <span>{activeWeek >= 19 ? "PLAYOFFS" : ""}</span> · {weekName(activeWeek).toUpperCase()}</h1>
@@ -315,6 +319,7 @@ function Sheet({ m, H }) {
 }
 
 const CSS = `
+.pvgc-live.embedded .mast{position:static}
 .pvgc-live{
   --bg:#f4f1e8;--bg2:#fff;--bg3:#f0f4ec;--ink:#17281e;--muted:#66786c;--line:rgba(26,61,36,.14);
   --gold:#a97d20;--green:#1c854a;--green-dim:#7bb492;--red:#cf372c;--amber:#c67d14;--sky:#3a6f8f;
