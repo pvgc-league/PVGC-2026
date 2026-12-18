@@ -3,6 +3,7 @@
 // This week tab uses, so the strip under your scores in play mode and that tab
 // can never disagree. Updates as other groups post holes.
 import { SCHEDULE } from "../constants/league.js";
+import { awardBonusBuckets, isWeekFullyConfirmed } from "./leagueLogic.js";
 
 /** The last hole (1–9) with any score for a team this week, or null if none yet. */
 export function thruHole(results, week, tid, schedule = SCHEDULE) {
@@ -63,4 +64,46 @@ export function placeLabel(row) {
 export function thruLabel(row) {
   if (!row?.started) return "not started";
   return row.thru >= 9 ? "F" : `thru ${row.thru}`;
+}
+
+// ── Bonus as it stands ───────────────────────────────────────────────────────
+// The real bonus waits for every match. Mid-round this ranks the points entered
+// so far with the same rule (+8 / +6 / +4 / +2 to pairs of scores, ties share),
+// so a team can see where they'd land. Only teams that have teed off are ranked.
+
+/** Every card this week is signed, so the bonus is final — the This week tab's rule. */
+export function weekFinal(week, results, schedule = SCHEDULE) {
+  return isWeekFullyConfirmed(week, results, schedule || SCHEDULE);
+}
+
+/** { tid: bonus } for the field as it stands. */
+export function estimatedBonus(field) {
+  const started = (field || []).filter((r) => r.started);
+  if (!started.length) return {};
+  return awardBonusBuckets(started.map((r) => ({ tid: r.tid, total: r.pts }))).bonus;
+}
+
+/**
+ * What it takes to reach the next bonus group. Tying the lowest score in that
+ * group is enough, since equal scores share a group.
+ * → { row, bonus, nextBonus, gap } or null before the team tees off.
+ */
+export function bonusChase(field, bonus, myTid) {
+  const me = (field || []).find((r) => r.tid === myTid);
+  if (!me?.started) return null;
+  const mine = bonus[myTid] || 0;
+  const higher = field.filter((r) => r.started && (bonus[r.tid] || 0) > mine);
+  if (!higher.length) return { row: me, bonus: mine, nextBonus: null, gap: 0 };
+  const nextBonus = Math.min(...higher.map((r) => bonus[r.tid]));
+  const target = Math.min(...higher.filter((r) => bonus[r.tid] === nextBonus).map((r) => r.pts));
+  return { row: me, bonus: mine, nextBonus, gap: Math.max(1, target - me.pts) };
+}
+
+/** The line under the strip. */
+export function chaseText(c) {
+  if (!c) return null;
+  const more = (n) => `${n} more point${n === 1 ? "" : "s"}`;
+  if (c.nextBonus == null) return c.bonus ? `You're in the +${c.bonus} group, the top one.` : null;
+  const where = c.bonus ? `You're in the +${c.bonus} group.` : `You're ${placeLabel(c.row)}, no bonus yet.`;
+  return `${where} ${more(c.gap)} gets you into the +${c.nextBonus} group.`;
 }

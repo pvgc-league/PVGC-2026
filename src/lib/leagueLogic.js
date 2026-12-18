@@ -1175,6 +1175,7 @@ export {
   getEffectiveHcpRaw,
   getLoHiOrder,
   calcLiveBoard,
+  awardBonusBuckets,
   describeBonusPosition,
   calcPace,
   teamThruHoles,

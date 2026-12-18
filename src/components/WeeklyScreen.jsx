@@ -3,7 +3,7 @@ import { TEAMS, SCHEDULE_RAW, SCHEDULE } from "../constants/league";
 import { isWeekFullyConfirmed, isMatchComplete, matchKey } from "../lib/leagueLogic";
 import { G, GO, R, M, CREAM, GOLD, CARD2, FD, FB } from "../constants/theme";
 import { Partners } from "./ui";
-import { thruHole } from "../lib/fieldTicker";
+import { thruHole, fieldForWeek, estimatedBonus } from "../lib/fieldTicker";
 
 const AMBER = "#e6a817";
 
@@ -51,6 +51,12 @@ export default function WeeklyScreen({ weeklyTeamPts, results, cancelledWeeks, s
         .sort((a, b) => b.stab - a.stab);
 
   const weekInfo = REGULAR_WEEKS.find(w => w.week === selWeek);
+
+  // Mid-round, the bonus as it stands — the same numbers as the strip in play mode.
+  const liveBonus = !isCancelled && !bonusReady
+    ? estimatedBonus(fieldForWeek(selWeek, { weeklyTeamPts: pts, results, schedule: schedule || SCHEDULE, teams: TEAMS }))
+    : {};
+  const anyLive = Object.keys(liveBonus).length > 0;
 
   return (
     <div style={{ maxWidth: "700px", margin: "0 auto", padding: "22px 14px" }}>
@@ -151,9 +157,9 @@ export default function WeeklyScreen({ weeklyTeamPts, results, cancelledWeeks, s
                   <div style={{ fontSize: "12px", fontWeight: 700, marginTop: "2px" }}>
                     <span style={{ color: isCancelled ? M + "66" : thruColor }} title="Thru">{isCancelled ? "—" : thruLabel}</span>
                     <span style={{ color: M }}> · </span>
-                    <span style={{ color: isCancelled || !bonusReady ? M : bonusConfirmed ? G : AMBER }}
-                      title={isCancelled ? "" : !bonusReady ? "Bonus not yet available — every match in the week must be complete" : bonusConfirmed ? "Bonus confirmed" : "Bonus estimated — not all teams have confirmed yet"}>
-                      {isCancelled || !bonusReady ? "—" : `+${bonusConfirmed ? "" : "~"}${e.bonusPts ?? 0}`}
+                    <span style={{ color: isCancelled || (!bonusReady && !liveBonus[e.tid]) ? M : bonusConfirmed ? G : AMBER }}
+                      title={isCancelled ? "" : !bonusReady ? "Bonus as it stands — it moves until every match is complete" : bonusConfirmed ? "Bonus confirmed" : "Bonus estimated — not all teams have confirmed yet"}>
+                      {isCancelled ? "—" : !bonusReady ? (liveBonus[e.tid] ? `~+${liveBonus[e.tid]}` : "—") : `${bonusConfirmed ? "" : "~"}+${e.bonusPts ?? 0}`}
                     </span>
                   </div>
                 </div>
@@ -172,7 +178,9 @@ export default function WeeklyScreen({ weeklyTeamPts, results, cancelledWeeks, s
               padding: "0 14px 9px", fontSize: "11px", color: !bonusReady ? M : bonusConfirmed ? M : AMBER, fontWeight: bonusConfirmed || !bonusReady ? 400 : 600
             }}>
               {!bonusReady
-                ? `Bonus points need every match in the week — ${matchesIn} of ${weekPairs.length} are complete. They rank all 18 teams, so there is nothing to award until the field is in.`
+                ? (anyLive
+                  ? `~ Bonus as it stands, from the holes entered so far. Teams are on different holes, so it will move. It's awarded when every match is done — ${matchesIn} of ${weekPairs.length} complete.`
+                  : `Bonus points need every match in the week — ${matchesIn} of ${weekPairs.length} are complete. They rank all 18 teams, so there is nothing to award until the field is in.`)
                 : bonusConfirmed
                   ? "✓ Bonus points confirmed — all matches locked in"
                   : "~ Bonus points are estimated until every team this week confirms their score"}
