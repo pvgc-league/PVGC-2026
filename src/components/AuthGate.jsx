@@ -14,6 +14,10 @@ export default function AuthGate({ children }) {
   const [email, setEmail]       = useState("");
   const [step, setStep]         = useState("input"); // input | sent | completing | error | denied
   const [errorMsg, setErrorMsg] = useState("");
+  // On an iPhone Home Screen app the emailed link opens in Safari, which signs
+  // Safari in — not the app. Pasting the link here signs the app in instead.
+  const [pasted, setPasted]     = useState("");
+  const [pasteErr, setPasteErr] = useState("");
 
   // After sign-in, check allowedEmails list
   async function checkAccess(u) {
@@ -93,6 +97,22 @@ export default function AuthGate({ children }) {
     }
   }
 
+  async function signInWithPasted(e) {
+    e.preventDefault();
+    const link = pasted.trim();
+    if (!auth.isSignInWithEmailLink(link)) { setPasteErr("That isn't the sign-in link — copy the whole link from the email."); return; }
+    setPasteErr("");
+    setStep("completing");
+    try {
+      await auth.signInWithEmailLink(email.trim() || localStorage.getItem(EMAIL_KEY) || "", link);
+      localStorage.removeItem(EMAIL_KEY);
+      setStep("done");
+    } catch {
+      setStep("sent");
+      setPasteErr("That link has expired or was already used. Send a new one.");
+    }
+  }
+
   async function sendLink(e) {
     e.preventDefault();
     if (!email.trim()) return;
@@ -133,6 +153,19 @@ export default function AuthGate({ children }) {
               We sent a sign-in link to<br /><strong>{email}</strong>
             </div>
             <div style={{ fontSize: "12px", color: "#aaa", marginTop: "16px" }}>Tap the link in the email to sign in</div>
+            <form onSubmit={signInWithPasted} style={{ marginTop: "18px", textAlign: "left" }}>
+              <div style={{ fontSize: "13px", color: "#666", lineHeight: 1.45, marginBottom: "6px" }}>
+                Using PVGC from your Home Screen? Copy the link from the email (press and hold it, then Copy) and paste it here.
+              </div>
+              <input value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder="Paste the sign-in link"
+                aria-label="Sign-in link" autoCapitalize="none" autoCorrect="off"
+                style={{ width: "100%", boxSizing: "border-box", padding: "11px 12px", borderRadius: "10px", border: "1px solid #ccc", fontSize: "16px" }} />
+              {pasteErr && <div role="alert" style={{ fontSize: "13px", color: "#b91c1c", marginTop: "6px" }}>{pasteErr}</div>}
+              <button type="submit" disabled={!pasted.trim()}
+                style={{ width: "100%", marginTop: "8px", padding: "12px", borderRadius: "10px", border: "none", background: "#1a4d2e", color: "#fff", fontSize: "15px", fontWeight: 700, opacity: pasted.trim() ? 1 : 0.5 }}>
+                Sign in
+              </button>
+            </form>
             <button onClick={() => setStep("input")} style={linkBtn}>Use a different email</button>
           </div>
         ) : step === "denied" ? (

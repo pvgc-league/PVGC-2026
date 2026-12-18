@@ -107,3 +107,38 @@ describe("navigation pieces", () => {
     expect(admin).toMatch(/Manage Players/);
   });
 });
+
+import { shouldShowInstallTip } from "../src/components/HomeScreen.jsx";
+
+describe("Add to Home Screen tip", () => {
+  const store = (v = null) => ({ getItem: () => v });
+  const iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile Safari";
+  it("shows on iPhone Safari", () => {
+    expect(shouldShowInstallTip({ userAgent: iphone, standalone: false }, store())).toBe(true);
+  });
+  it("doesn't show once it's on the Home Screen", () => {
+    expect(shouldShowInstallTip({ userAgent: iphone, standalone: true }, store())).toBe(false);
+  });
+  it("doesn't show after it's dismissed", () => {
+    expect(shouldShowInstallTip({ userAgent: iphone, standalone: false }, store("1"))).toBe(false);
+  });
+  it("doesn't show on Android or a computer", () => {
+    expect(shouldShowInstallTip({ userAgent: "Mozilla/5.0 (Linux; Android 14) Chrome/120" }, store())).toBe(false);
+    expect(shouldShowInstallTip({ userAgent: "Mozilla/5.0 (Macintosh) Safari" }, store())).toBe(false);
+  });
+});
+
+describe("installing to the Home Screen", () => {
+  const html = fs.readFileSync(path.join(process.cwd(), "index.html"), "utf8");
+  const manifest = JSON.parse(fs.readFileSync(path.join(process.cwd(), "public/manifest.webmanifest"), "utf8"));
+  it("opens full screen with its own name and icon", () => {
+    expect(manifest.display).toBe("standalone");
+    expect(manifest.short_name).toBe("PVGC");
+    expect(html).toMatch(/apple-mobile-web-app-capable" content="yes"/);
+    expect(html).toMatch(/rel="apple-touch-icon"/);
+    for (const f of ["apple-touch-icon.png", "icon-192.png", "icon-512.png"]) expect(fs.existsSync(path.join(process.cwd(), "public", f))).toBe(true);
+  });
+  it("lets the bottom bar clear the iPhone home indicator", () => {
+    expect(html).toMatch(/viewport-fit=cover/);
+  });
+});

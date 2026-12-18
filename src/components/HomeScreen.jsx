@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { G, GO, R, M, CREAM, GOLD, FD, FB } from "../constants/theme";
 import { nextMatch, standingOf, lastResult, countdown, shortDate, ordinal, latestChampion, daysUntil } from "../lib/myWeek";
 import { Partners } from "./ui";
@@ -20,6 +21,7 @@ export default function HomeScreen({
 
   return (
     <div style={{ maxWidth: "560px", margin: "0 auto", padding: "18px 16px 24px" }}>
+      <InstallTip />
       <h1 style={{ fontFamily: FD, fontSize: "30px", fontWeight: 700, color: CREAM, margin: 0 }}>
         {firstName ? `Hi, ${firstName}` : team.name}
       </h1>
@@ -132,6 +134,33 @@ function TeamPicker({ teams, onPick }) {
           </button>
         ))}
       </div>
+    </div>
+  );
+}
+
+// Safari on an iPhone keeps its address bar along the bottom, on top of the
+// app's own bar. Added to the Home Screen, PVGC opens full screen without it.
+// Shown once to iPhone Safari users until they add it or dismiss the tip.
+export function shouldShowInstallTip(nav = globalThis.navigator, store = globalThis.localStorage) {
+  try {
+    if (!nav || nav.standalone === true) return false;
+    if (!/iPhone|iPod|iPad/.test(nav.userAgent || "")) return false;
+    return store?.getItem("pvgc_hide_install_tip") !== "1";
+  } catch { return false; }
+}
+
+function InstallTip() {
+  const [show, setShow] = useState(() => shouldShowInstallTip());
+  if (!show) return null;
+  const hide = () => { try { localStorage.setItem("pvgc_hide_install_tip", "1"); } catch { /* ignore */ } setShow(false); };
+  return (
+    <div role="note" style={{ display: "flex", gap: "12px", alignItems: "flex-start", background: "#fff", border: `1px solid ${G}44`, borderRadius: "14px", padding: "12px 14px", marginBottom: "16px" }}>
+      <span aria-hidden style={{ fontSize: "22px", lineHeight: 1 }}>📲</span>
+      <div style={{ flex: 1, fontSize: "14px", color: CREAM, lineHeight: 1.45 }}>
+        <strong>Get rid of Safari's bar.</strong> Tap the Share button, then <strong>Add to Home Screen</strong>. PVGC then opens full screen like an app.
+        <div style={{ fontSize: "12.5px", color: M, marginTop: "4px" }}>You'll sign in once more inside it.</div>
+      </div>
+      <button onClick={hide} aria-label="Dismiss" style={{ border: "none", background: "transparent", color: M, fontSize: "20px", lineHeight: 1, cursor: "pointer", padding: "0 2px" }}>×</button>
     </div>
   );
 }
